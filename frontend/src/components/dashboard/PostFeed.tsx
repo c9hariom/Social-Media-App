@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, MessageCircle, Share2, MoreHorizontal, Music, Video, MapPin, Car, Users, Utensils } from 'lucide-react';
+import { Heart, MessageCircle, Share2, MoreHorizontal, MapPin } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
@@ -48,43 +48,7 @@ const PostFeed: React.FC = () => {
     }
   };
 
-  const getActivityIcon = (activityType: string) => {
-    switch (activityType) {
-      case 'music':
-        return <Music className="w-4 h-4" />;
-      case 'video':
-        return <Video className="w-4 h-4" />;
-      case 'location':
-        return <MapPin className="w-4 h-4" />;
-      case 'car':
-        return <Car className="w-4 h-4" />;
-      case 'meeting':
-        return <Users className="w-4 h-4" />;
-      case 'food':
-        return <Utensils className="w-4 h-4" />;
-      default:
-        return null;
-    }
-  };
 
-  const getActivityColor = (activityType: string) => {
-    switch (activityType) {
-      case 'music':
-        return 'bg-purple-500';
-      case 'video':
-        return 'bg-red-500';
-      case 'location':
-        return 'bg-green-500';
-      case 'car':
-        return 'bg-blue-500';
-      case 'meeting':
-        return 'bg-indigo-500';
-      case 'food':
-        return 'bg-orange-500';
-      default:
-        return 'bg-gray-500';
-    }
-  };
 
   if (isLoading) {
     return (
@@ -120,9 +84,9 @@ const PostFeed: React.FC = () => {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center space-x-3">
               <img
-                src={post.user_profile_picture || 'https://via.placeholder.com/40'}
+                src={post.profile_picture || 'https://via.placeholder.com/40'}
                 alt={post.full_name}
-                className="w-10 h-10 rounded-full"
+                className="w-10 h-10 rounded-full object-cover"
               />
               <div>
                 <h4 className="font-semibold text-gray-900">{post.full_name}</h4>
@@ -130,48 +94,31 @@ const PostFeed: React.FC = () => {
               </div>
             </div>
             
-            <div className="flex items-center space-x-2">
-              {getActivityIcon(post.activity_type) && (
-                <div className={`p-1 rounded-full ${getActivityColor(post.activity_type)} text-white`}>
-                  {getActivityIcon(post.activity_type)}
-                </div>
-              )}
-              <button className="text-gray-400 hover:text-gray-600">
-                <MoreHorizontal className="w-5 h-5" />
-              </button>
-            </div>
+            <button className="text-gray-400 hover:text-gray-600">
+              <MoreHorizontal className="w-5 h-5" />
+            </button>
           </div>
 
           {/* Post Content */}
           <div className="mb-4">
             <p className="text-gray-800 mb-3">{post.content}</p>
             
-            {/* Media Embed */}
-            {post.media_embed && (
-              <div className="bg-gray-50 rounded-lg p-3 mb-3">
-                <div className="flex items-center space-x-2">
-                  {getActivityIcon(post.media_embed.type)}
-                  <div>
-                    <p className="font-medium text-gray-900">{post.media_embed.title}</p>
-                    {post.media_embed.artist && (
-                      <p className="text-sm text-gray-600">{post.media_embed.artist}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Images */}
-            {post.images && post.images.length > 0 && (
-              <div className="grid grid-cols-2 gap-2 mb-3">
-                {post.images.slice(0, 4).map((image, idx) => (
+            {/* Media */}
+            {post.media_url && (
+              <div className="mb-3">
+                {post.media_type === 'image' ? (
                   <img
-                    key={idx}
-                    src={image}
-                    alt={`Post image ${idx + 1}`}
-                    className="w-full h-32 object-cover rounded-lg"
+                    src={post.media_url}
+                    alt="Post media"
+                    className="w-full max-h-96 object-cover rounded-lg"
                   />
-                ))}
+                ) : post.media_type === 'video' ? (
+                  <video
+                    src={post.media_url}
+                    controls
+                    className="w-full max-h-96 rounded-lg"
+                  />
+                ) : null}
               </div>
             )}
 
@@ -179,22 +126,7 @@ const PostFeed: React.FC = () => {
             {post.location && (
               <div className="flex items-center space-x-2 text-gray-600 mb-3">
                 <MapPin className="w-4 h-4" />
-                <span className="text-sm">{post.location.address}</span>
-              </div>
-            )}
-
-            {/* Tagged Users */}
-            {post.tagged_users && post.tagged_users.length > 0 && (
-              <div className="flex items-center space-x-2 mb-3">
-                <Users className="w-4 h-4 text-gray-400" />
-                <div className="flex space-x-1">
-                  {post.tagged_users.map((taggedUser, idx) => (
-                    <span key={taggedUser.user_id} className="text-sm text-blue-600">
-                      @{taggedUser.username}
-                      {idx < (post.tagged_users?.length || 0) - 1 && ', '}
-                    </span>
-                  ))}
-                </div>
+                <span className="text-sm">{post.location}</span>
               </div>
             )}
 
@@ -204,7 +136,7 @@ const PostFeed: React.FC = () => {
                 {post.tags.map((tag, idx) => (
                   <span
                     key={idx}
-                    className="px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
+                    className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full"
                   >
                     #{tag}
                   </span>
@@ -231,10 +163,10 @@ const PostFeed: React.FC = () => {
                 <span className="text-sm">{post.comments_count}</span>
               </button>
               
-              <button className="flex items-center space-x-2 text-gray-400 hover:text-green-500 transition-colors">
-                <Share2 className="w-5 h-5" />
-                <span className="text-sm">{post.shares_count}</span>
-              </button>
+                             <button className="flex items-center space-x-2 text-gray-400 hover:text-green-500 transition-colors">
+                 <Share2 className="w-5 h-5" />
+                 <span className="text-sm">Share</span>
+               </button>
             </div>
             
             <span className="text-xs text-gray-500">

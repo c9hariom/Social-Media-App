@@ -39,7 +39,7 @@ class PostCreate(BaseModel):
     media_url: Optional[str] = Field(None, description="URL of media (image/video)")
     media_type: Optional[str] = Field(None, description="Type of media (image/video)")
     location: Optional[str] = Field(None, description="Location of the post")
-    tags: Optional[List[str]] = Field([], description="Tags for the post")
+    tags: Optional[List[str]] = Field(default_factory=list, description="Tags for the post")
     is_public: bool = Field(True, description="Whether the post is public")
 
 class PostUpdate(BaseModel):

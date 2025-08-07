@@ -13,6 +13,7 @@ interface AuthState {
 
 interface AuthActions {
   setUser: (user: User) => void;
+  updateUser: (userData: Partial<User>) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -41,6 +42,11 @@ export const useAuthStore = create<AuthStore>()(
           isAuthenticated: true,
           error: null,
         }),
+
+      updateUser: (userData: Partial<User>) =>
+        set((state) => ({
+          user: state.user ? { ...state.user, ...userData } : null,
+        })),
 
       setTokens: (accessToken: string, refreshToken: string) =>
         set({

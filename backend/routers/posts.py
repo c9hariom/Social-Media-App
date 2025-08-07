@@ -7,19 +7,20 @@ from config import settings
 from bson import ObjectId
 from datetime import datetime
 from typing import List, Optional
-import cloudinary
-import cloudinary.uploader
+import os
+import uuid
+from pathlib import Path
 
 router = APIRouter(prefix="/posts", tags=["Posts"])
 
 security = HTTPBearer()
 
-# Configure Cloudinary
-cloudinary.config(
-    cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-    api_key=settings.CLOUDINARY_API_KEY,
-    api_secret=settings.CLOUDINARY_API_SECRET
-)
+# Create uploads directory if it doesn't exist
+UPLOADS_DIR = Path("uploads")
+POST_IMAGES_DIR = UPLOADS_DIR / "post_images"
+POST_VIDEOS_DIR = UPLOADS_DIR / "post_videos"
+POST_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+POST_VIDEOS_DIR.mkdir(parents=True, exist_ok=True)
 
 @router.post("/", response_model=PostResponse)
 async def create_post(
@@ -101,28 +102,22 @@ async def get_posts(
     cursor = db.posts.find(query).sort("created_at", -1).skip(skip).limit(limit)
     posts = await cursor.to_list(length=limit)
     
-    # Get user info for all posts
-    user_ids = list(set(post["user_id"] for post in posts))
+    # Get user info for each post
+    user_ids = [post["user_id"] for post in posts]
     users = await db.users.find({"_id": {"$in": user_ids}}).to_list(length=len(user_ids))
     user_map = {str(user["_id"]): user for user in users}
     
     # Convert to response models
     post_responses = []
     for post in posts:
-        user = user_map.get(str(post["user_id"]))
-        if not user:
-            continue
-            
-        # Check if current user liked this post
-        is_liked = False
-        if current_user:
-            is_liked = current_user["_id"] in post.get("likes", [])
+        user = user_map.get(str(post["user_id"]), {})
+        is_liked = current_user and current_user["_id"] in post.get("likes", [])
         
         post_responses.append(PostResponse(
             id=str(post["_id"]),
             user_id=str(post["user_id"]),
-            username=user["username"],
-            full_name=user["full_name"],
+            username=user.get("username", ""),
+            full_name=user.get("full_name", ""),
             profile_picture=user.get("profile_picture", ""),
             content=post["content"],
             media_url=post.get("media_url", ""),
@@ -165,27 +160,18 @@ async def get_post(
     if not post.get("is_public", True) and current_user and str(post["user_id"]) != str(current_user["_id"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied"
+            detail="Cannot view this post"
         )
     
     # Get user info
     user = await db.users.find_one({"_id": post["user_id"]})
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Post author not found"
-        )
-    
-    # Check if current user liked this post
-    is_liked = False
-    if current_user:
-        is_liked = current_user["_id"] in post.get("likes", [])
+    is_liked = current_user and current_user["_id"] in post.get("likes", [])
     
     return PostResponse(
         id=str(post["_id"]),
         user_id=str(post["user_id"]),
-        username=user["username"],
-        full_name=user["full_name"],
+        username=user.get("username", ""),
+        full_name=user.get("full_name", ""),
         profile_picture=user.get("profile_picture", ""),
         content=post["content"],
         media_url=post.get("media_url", ""),
@@ -227,11 +213,11 @@ async def update_post(
     if str(post["user_id"]) != str(current_user["_id"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only update your own posts"
+            detail="Cannot update this post"
         )
     
     # Build update data
-    update_data = {"updated_at": datetime.utcnow()}
+    update_data = {}
     if post_update.content is not None:
         update_data["content"] = post_update.content
     if post_update.media_url is not None:
@@ -245,17 +231,19 @@ async def update_post(
     if post_update.is_public is not None:
         update_data["is_public"] = post_update.is_public
     
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No fields to update"
+        )
+    
+    update_data["updated_at"] = datetime.utcnow()
+    
     # Update post
-    result = await db.posts.update_one(
+    await db.posts.update_one(
         {"_id": ObjectId(post_id)},
         {"$set": update_data}
     )
-    
-    if result.modified_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Post not found"
-        )
     
     # Get updated post
     updated_post = await db.posts.find_one({"_id": ObjectId(post_id)})
@@ -264,8 +252,8 @@ async def update_post(
     return PostResponse(
         id=str(updated_post["_id"]),
         user_id=str(updated_post["user_id"]),
-        username=user["username"],
-        full_name=user["full_name"],
+        username=user.get("username", ""),
+        full_name=user.get("full_name", ""),
         profile_picture=user.get("profile_picture", ""),
         content=updated_post["content"],
         media_url=updated_post.get("media_url", ""),
@@ -306,17 +294,11 @@ async def delete_post(
     if str(post["user_id"]) != str(current_user["_id"]):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only delete your own posts"
+            detail="Cannot delete this post"
         )
     
     # Delete post
-    result = await db.posts.delete_one({"_id": ObjectId(post_id)})
-    
-    if result.deleted_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Post not found"
-        )
+    await db.posts.delete_one({"_id": ObjectId(post_id)})
     
     return {"message": "Post deleted successfully"}
 
@@ -399,9 +381,12 @@ async def upload_media(
     file: UploadFile = File(...),
     current_user: dict = Depends(get_current_user)
 ):
-    """Upload media file to Cloudinary."""
+    """Upload media file to local storage."""
     # Validate file type
-    allowed_types = ["image/jpeg", "image/png", "image/gif", "video/mp4", "video/avi"]
+    allowed_image_types = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+    allowed_video_types = ["video/mp4", "video/avi", "video/mov", "video/wmv"]
+    allowed_types = allowed_image_types + allowed_video_types
+    
     if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -416,17 +401,28 @@ async def upload_media(
         )
     
     try:
-        # Upload to Cloudinary
-        result = cloudinary.uploader.upload(
-            file.file,
-            folder="social_media_app",
-            resource_type="auto"
-        )
+        # Generate unique filename
+        file_extension = file.filename.split('.')[-1] if file.filename else 'jpg'
+        unique_filename = f"{uuid.uuid4()}.{file_extension}"
+        
+        # Determine if it's an image or video
+        is_image = file.content_type in allowed_image_types
+        upload_dir = POST_IMAGES_DIR if is_image else POST_VIDEOS_DIR
+        file_path = upload_dir / unique_filename
+        
+        # Save file locally
+        with open(file_path, "wb") as buffer:
+            content = await file.read()
+            buffer.write(content)
+        
+        # Return the file URL (relative to the API base URL)
+        file_url = f"/uploads/post_images/{unique_filename}" if is_image else f"/uploads/post_videos/{unique_filename}"
+        media_type = "image" if is_image else "video"
         
         return {
-            "url": result["secure_url"],
-            "public_id": result["public_id"],
-            "media_type": "image" if result["resource_type"] == "image" else "video"
+            "url": file_url,
+            "filename": unique_filename,
+            "media_type": media_type
         }
     except Exception as e:
         raise HTTPException(

@@ -1,16 +1,24 @@
-from fastapi import APIRouter, HTTPException, status, Depends, Query
+from fastapi import APIRouter, HTTPException, status, Depends, Query, UploadFile, File
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from database import get_database
 from models.user import UserUpdate, UserResponse
-from auth.dependencies import get_current_user
+from auth.dependencies import get_current_user, get_current_user_optional
 from config import settings
 from bson import ObjectId
 from datetime import datetime
 from typing import List, Optional
+import os
+import uuid
+from pathlib import Path
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 security = HTTPBearer()
+
+# Create uploads directory if it doesn't exist
+UPLOADS_DIR = Path("uploads")
+PROFILE_IMAGES_DIR = UPLOADS_DIR / "profile_images"
+PROFILE_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
 @router.get("/", response_model=List[UserResponse])
 async def get_users(
@@ -104,6 +112,12 @@ async def update_profile(
         update_data["bio"] = user_update.bio
     if user_update.profile_picture is not None:
         update_data["profile_picture"] = user_update.profile_picture
+    if user_update.location is not None:
+        update_data["location"] = user_update.location
+    if user_update.website is not None:
+        update_data["website"] = user_update.website
+    if user_update.birth_date is not None:
+        update_data["birth_date"] = user_update.birth_date
     
     if not update_data:
         raise HTTPException(
@@ -126,6 +140,12 @@ async def update_profile(
     # Get updated user
     updated_user = await db.users.find_one({"_id": current_user["_id"]})
     
+    if not updated_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
     return UserResponse(
         id=str(updated_user["_id"]),
         email=updated_user["email"],
@@ -133,8 +153,12 @@ async def update_profile(
         full_name=updated_user["full_name"],
         bio=updated_user.get("bio", ""),
         profile_picture=updated_user.get("profile_picture", ""),
+        location=updated_user.get("location", ""),
+        website=updated_user.get("website", ""),
+        birth_date=updated_user.get("birth_date", ""),
         followers_count=len(updated_user.get("followers", [])),
         following_count=len(updated_user.get("following", [])),
+        posts_count=await db.posts.count_documents({"user_id": updated_user["_id"]}),
         is_verified=updated_user.get("is_verified", False),
         created_at=updated_user["created_at"]
     )
@@ -304,3 +328,129 @@ async def get_following(
         ))
     
     return following_responses
+
+@router.get("/profile")
+async def get_current_user_profile(
+    current_user: dict = Depends(get_current_user)
+):
+    """Get current user's profile."""
+    db = get_database()
+    
+    user = await db.users.find_one({"_id": current_user["_id"]})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    return {
+        "id": str(user["_id"]),
+        "username": user["username"],
+        "email": user["email"],
+        "full_name": user["full_name"],
+        "bio": user.get("bio", ""),
+        "profile_picture": user.get("profile_picture", ""),
+        "location": user.get("location", ""),
+        "website": user.get("website", ""),
+        "birth_date": user.get("birth_date", ""),
+        "is_private": user.get("is_private", False),
+        "is_verified": user.get("is_verified", False),
+        "followers_count": len(user.get("followers", [])),
+        "following_count": len(user.get("following", [])),
+        "posts_count": await db.posts.count_documents({"user_id": user["_id"]}),
+        "created_at": user["created_at"]
+    }
+
+@router.get("/username/{username}")
+async def get_user_by_username(
+    username: str,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get user by username."""
+    db = get_database()
+    
+    user = await db.users.find_one({"username": username})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Check if current user is following this user
+    is_following = False
+    if current_user:
+        is_following = current_user["_id"] in user.get("following", [])
+    
+    return {
+        "id": str(user["_id"]),
+        "username": user["username"],
+        "email": user["email"],
+        "full_name": user["full_name"],
+        "bio": user.get("bio", ""),
+        "profile_picture": user.get("profile_picture", ""),
+        "location": user.get("location", ""),
+        "website": user.get("website", ""),
+        "birth_date": user.get("birth_date", ""),
+        "is_private": user.get("is_private", False),
+        "is_verified": user.get("is_verified", False),
+        "followers_count": len(user.get("followers", [])),
+        "following_count": len(user.get("following", [])),
+        "posts_count": await db.posts.count_documents({"user_id": user["_id"]}),
+        "is_following": is_following,
+        "created_at": user["created_at"]
+    }
+
+@router.post("/upload-profile-image")
+async def upload_profile_image(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    """Upload profile image to local storage with multiple sizes."""
+    # Validate file type
+    allowed_types = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file type. Only images are allowed."
+        )
+    
+    # Validate file size (5MB limit)
+    if file.size > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File too large. Maximum size is 5MB."
+        )
+    
+    try:
+        # Generate unique filename
+        file_extension = file.filename.split('.')[-1] if file.filename else 'jpg'
+        unique_filename = f"{uuid.uuid4()}.{file_extension}"
+        
+        # Create different size directories
+        profile_large_dir = PROFILE_IMAGES_DIR / "large"
+        profile_medium_dir = PROFILE_IMAGES_DIR / "medium"
+        profile_small_dir = PROFILE_IMAGES_DIR / "small"
+        
+        profile_large_dir.mkdir(parents=True, exist_ok=True)
+        profile_medium_dir.mkdir(parents=True, exist_ok=True)
+        profile_small_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Save original file
+        original_path = PROFILE_IMAGES_DIR / unique_filename
+        with open(original_path, "wb") as buffer:
+            content = await file.read()
+            buffer.write(content)
+        
+        # For now, just save the original image
+        # TODO: Implement different sizes later
+        file_url = f"/uploads/profile_images/{unique_filename}"
+        
+        return {
+            "url": file_url,
+            "filename": unique_filename
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to upload profile image: {str(e)}"
+        )

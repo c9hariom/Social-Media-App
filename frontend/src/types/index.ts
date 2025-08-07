@@ -44,24 +44,20 @@ export interface TaggedUser {
 export interface Post {
   id: string;
   content: string;
-  activity_type: string;
-  media_embed?: MediaEmbed;
-  location?: Location;
-  tagged_users?: TaggedUser[];
-  images?: string[];
-  is_public: boolean;
-  mood?: string;
+  media_url?: string;
+  media_type?: string;
+  location?: string;
   tags?: string[];
+  is_public: boolean;
   user_id: string;
   username: string;
   full_name: string;
-  user_profile_picture?: string;
+  profile_picture?: string;
   likes_count: number;
   comments_count: number;
-  shares_count: number;
   created_at: string;
+  updated_at: string;
   is_liked?: boolean;
-  is_owned?: boolean;
 }
 
 export interface Story {
@@ -111,14 +107,10 @@ export interface RegisterForm {
 
 export interface CreatePostForm {
   content: string;
-  activity_type: string;
-  media_embed?: MediaEmbed;
-  location?: Location;
-  tagged_users?: TaggedUser[];
-  images?: string[];
+  media_url?: string;
+  media_type?: string;
+  location?: string;
   is_public: boolean;
-  mood?: string;
-  tags?: string[];
 }
 
 export interface CreateStoryForm {

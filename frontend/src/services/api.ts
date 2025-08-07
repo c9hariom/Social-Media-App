@@ -108,6 +108,41 @@ class ApiService {
     return response.data;
   }
 
+  async uploadMedia(formData: FormData): Promise<{ url: string; media_type: string }> {
+    const response = await this.api.post('/posts/upload-media', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    // Convert relative URL to absolute URL
+    const baseUrl = process.env.REACT_APP_API_URL;
+    const mediaUrl = response.data.url.startsWith('http') 
+      ? response.data.url 
+      : `${baseUrl}${response.data.url}`;
+    
+    return { 
+      url: mediaUrl,
+      media_type: response.data.media_type 
+    };
+  }
+
+  async uploadProfileImage(formData: FormData): Promise<{ url: string }> {
+    const response = await this.api.post('/users/upload-profile-image', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    
+    // Convert relative URL to absolute URL
+    const baseUrl = process.env.REACT_APP_API_URL;
+    const imageUrl = response.data.url.startsWith('http') 
+      ? response.data.url 
+      : `${baseUrl}${response.data.url}`;
+    
+    return { url: imageUrl };
+  }
+
   // User endpoints
   async getProfile(): Promise<User> {
     const response = await this.api.get('/users/profile');
@@ -121,6 +156,11 @@ class ApiService {
 
   async getUser(userId: string): Promise<User> {
     const response = await this.api.get(`/users/${userId}`);
+    return response.data;
+  }
+
+  async getUserByUsername(username: string): Promise<User> {
+    const response = await this.api.get(`/users/username/${username}`);
     return response.data;
   }
 

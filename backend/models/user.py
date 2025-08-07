@@ -39,9 +39,9 @@ class UserUpdate(BaseModel):
     bio: Optional[str] = Field(None, max_length=500)
     profile_picture: Optional[str] = None
     cover_picture: Optional[str] = None
-    location: Optional[str] = None
-    website: Optional[str] = None
-    birth_date: Optional[datetime] = None
+    location: Optional[str] = Field(None, max_length=200)
+    website: Optional[str] = Field(None, max_length=200)
+    birth_date: Optional[str] = None
     is_private: Optional[bool] = None
 
 class UserInDB(UserBase):
@@ -72,6 +72,7 @@ class UserResponse(UserBase):
     following_count: int
     posts_count: int
     created_at: datetime
+    birth_date: Optional[str] = None  # Override to be string instead of datetime
     is_following: Optional[bool] = None
     is_followed_by: Optional[bool] = None
 

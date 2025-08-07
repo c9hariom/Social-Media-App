@@ -7,6 +7,7 @@ import { useAuthStore } from './store/auth';
 import LoginForm from './components/auth/LoginForm';
 import RegisterForm from './components/auth/RegisterForm';
 import Dashboard from './components/dashboard/Dashboard';
+import PublicProfile from './components/profile/PublicProfile';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -52,15 +53,19 @@ const App: React.FC = () => {
                   </PublicRoute>
                 }
               />
-              <Route
-                path="/dashboard"
-                element={
-                  <PrivateRoute>
-                    <Dashboard />
-                  </PrivateRoute>
-                }
-              />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                                 <Route
+                     path="/dashboard"
+                     element={
+                       <PrivateRoute>
+                         <Dashboard />
+                       </PrivateRoute>
+                     }
+                   />
+                   <Route
+                     path="/@:username"
+                     element={<PublicProfile />}
+                   />
+                   <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
             
             <Toaster
