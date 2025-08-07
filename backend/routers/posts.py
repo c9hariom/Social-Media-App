@@ -1,0 +1,435 @@
+from fastapi import APIRouter, HTTPException, status, Depends, Query, UploadFile, File
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from database import get_database
+from models.post import PostCreate, PostUpdate, PostResponse
+from auth.dependencies import get_current_user, get_current_user_optional
+from config import settings
+from bson import ObjectId
+from datetime import datetime
+from typing import List, Optional
+import cloudinary
+import cloudinary.uploader
+
+router = APIRouter(prefix="/posts", tags=["Posts"])
+
+security = HTTPBearer()
+
+# Configure Cloudinary
+cloudinary.config(
+    cloud_name=settings.CLOUDINARY_CLOUD_NAME,
+    api_key=settings.CLOUDINARY_API_KEY,
+    api_secret=settings.CLOUDINARY_API_SECRET
+)
+
+@router.post("/", response_model=PostResponse)
+async def create_post(
+    post_data: PostCreate,
+    current_user: dict = Depends(get_current_user)
+):
+    """Create a new post."""
+    db = get_database()
+    
+    # Create post document
+    post_doc = {
+        "user_id": current_user["_id"],
+        "content": post_data.content,
+        "media_url": post_data.media_url or "",
+        "media_type": post_data.media_type or "",
+        "location": post_data.location or "",
+        "tags": post_data.tags or [],
+        "is_public": post_data.is_public,
+        "likes": [],
+        "comments": [],
+        "created_at": datetime.utcnow(),
+        "updated_at": datetime.utcnow()
+    }
+    
+    # Insert post
+    result = await db.posts.insert_one(post_doc)
+    post_doc["_id"] = result.inserted_id
+    
+    # Get user info for response
+    user = await db.users.find_one({"_id": current_user["_id"]})
+    
+    return PostResponse(
+        id=str(post_doc["_id"]),
+        user_id=str(post_doc["user_id"]),
+        username=user["username"],
+        full_name=user["full_name"],
+        profile_picture=user.get("profile_picture", ""),
+        content=post_doc["content"],
+        media_url=post_doc["media_url"],
+        media_type=post_doc["media_type"],
+        location=post_doc["location"],
+        tags=post_doc["tags"],
+        is_public=post_doc["is_public"],
+        likes_count=len(post_doc["likes"]),
+        comments_count=len(post_doc["comments"]),
+        is_liked=False,
+        created_at=post_doc["created_at"],
+        updated_at=post_doc["updated_at"]
+    )
+
+@router.get("/", response_model=List[PostResponse])
+async def get_posts(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10, ge=1, le=100),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get all posts with pagination."""
+    db = get_database()
+    
+    # Build query for public posts or posts from followed users
+    if current_user:
+        # Get user's following list
+        user = await db.users.find_one({"_id": current_user["_id"]})
+        following_ids = user.get("following", [])
+        
+        # Query for public posts or posts from followed users
+        query = {
+            "$or": [
+                {"is_public": True},
+                {"user_id": {"$in": following_ids}},
+                {"user_id": current_user["_id"]}  # Include own posts
+            ]
+        }
+    else:
+        # Only public posts for non-authenticated users
+        query = {"is_public": True}
+    
+    # Get posts
+    cursor = db.posts.find(query).sort("created_at", -1).skip(skip).limit(limit)
+    posts = await cursor.to_list(length=limit)
+    
+    # Get user info for all posts
+    user_ids = list(set(post["user_id"] for post in posts))
+    users = await db.users.find({"_id": {"$in": user_ids}}).to_list(length=len(user_ids))
+    user_map = {str(user["_id"]): user for user in users}
+    
+    # Convert to response models
+    post_responses = []
+    for post in posts:
+        user = user_map.get(str(post["user_id"]))
+        if not user:
+            continue
+            
+        # Check if current user liked this post
+        is_liked = False
+        if current_user:
+            is_liked = current_user["_id"] in post.get("likes", [])
+        
+        post_responses.append(PostResponse(
+            id=str(post["_id"]),
+            user_id=str(post["user_id"]),
+            username=user["username"],
+            full_name=user["full_name"],
+            profile_picture=user.get("profile_picture", ""),
+            content=post["content"],
+            media_url=post.get("media_url", ""),
+            media_type=post.get("media_type", ""),
+            location=post.get("location", ""),
+            tags=post.get("tags", []),
+            is_public=post.get("is_public", True),
+            likes_count=len(post.get("likes", [])),
+            comments_count=len(post.get("comments", [])),
+            is_liked=is_liked,
+            created_at=post["created_at"],
+            updated_at=post["updated_at"]
+        ))
+    
+    return post_responses
+
+@router.get("/{post_id}", response_model=PostResponse)
+async def get_post(
+    post_id: str,
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get a specific post by ID."""
+    db = get_database()
+    
+    try:
+        post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid post ID"
+        )
+    
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Check if user can view this post
+    if not post.get("is_public", True) and current_user and str(post["user_id"]) != str(current_user["_id"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied"
+        )
+    
+    # Get user info
+    user = await db.users.find_one({"_id": post["user_id"]})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post author not found"
+        )
+    
+    # Check if current user liked this post
+    is_liked = False
+    if current_user:
+        is_liked = current_user["_id"] in post.get("likes", [])
+    
+    return PostResponse(
+        id=str(post["_id"]),
+        user_id=str(post["user_id"]),
+        username=user["username"],
+        full_name=user["full_name"],
+        profile_picture=user.get("profile_picture", ""),
+        content=post["content"],
+        media_url=post.get("media_url", ""),
+        media_type=post.get("media_type", ""),
+        location=post.get("location", ""),
+        tags=post.get("tags", []),
+        is_public=post.get("is_public", True),
+        likes_count=len(post.get("likes", [])),
+        comments_count=len(post.get("comments", [])),
+        is_liked=is_liked,
+        created_at=post["created_at"],
+        updated_at=post["updated_at"]
+    )
+
+@router.put("/{post_id}", response_model=PostResponse)
+async def update_post(
+    post_id: str,
+    post_update: PostUpdate,
+    current_user: dict = Depends(get_current_user)
+):
+    """Update a post."""
+    db = get_database()
+    
+    try:
+        post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid post ID"
+        )
+    
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Check if user owns this post
+    if str(post["user_id"]) != str(current_user["_id"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only update your own posts"
+        )
+    
+    # Build update data
+    update_data = {"updated_at": datetime.utcnow()}
+    if post_update.content is not None:
+        update_data["content"] = post_update.content
+    if post_update.media_url is not None:
+        update_data["media_url"] = post_update.media_url
+    if post_update.media_type is not None:
+        update_data["media_type"] = post_update.media_type
+    if post_update.location is not None:
+        update_data["location"] = post_update.location
+    if post_update.tags is not None:
+        update_data["tags"] = post_update.tags
+    if post_update.is_public is not None:
+        update_data["is_public"] = post_update.is_public
+    
+    # Update post
+    result = await db.posts.update_one(
+        {"_id": ObjectId(post_id)},
+        {"$set": update_data}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Get updated post
+    updated_post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    user = await db.users.find_one({"_id": updated_post["user_id"]})
+    
+    return PostResponse(
+        id=str(updated_post["_id"]),
+        user_id=str(updated_post["user_id"]),
+        username=user["username"],
+        full_name=user["full_name"],
+        profile_picture=user.get("profile_picture", ""),
+        content=updated_post["content"],
+        media_url=updated_post.get("media_url", ""),
+        media_type=updated_post.get("media_type", ""),
+        location=updated_post.get("location", ""),
+        tags=updated_post.get("tags", []),
+        is_public=updated_post.get("is_public", True),
+        likes_count=len(updated_post.get("likes", [])),
+        comments_count=len(updated_post.get("comments", [])),
+        is_liked=False,
+        created_at=updated_post["created_at"],
+        updated_at=updated_post["updated_at"]
+    )
+
+@router.delete("/{post_id}")
+async def delete_post(
+    post_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Delete a post."""
+    db = get_database()
+    
+    try:
+        post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid post ID"
+        )
+    
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Check if user owns this post
+    if str(post["user_id"]) != str(current_user["_id"]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own posts"
+        )
+    
+    # Delete post
+    result = await db.posts.delete_one({"_id": ObjectId(post_id)})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    return {"message": "Post deleted successfully"}
+
+@router.post("/{post_id}/like")
+async def like_post(
+    post_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Like a post."""
+    db = get_database()
+    
+    try:
+        post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid post ID"
+        )
+    
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Check if already liked
+    if current_user["_id"] in post.get("likes", []):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Post already liked"
+        )
+    
+    # Add like
+    await db.posts.update_one(
+        {"_id": ObjectId(post_id)},
+        {"$addToSet": {"likes": current_user["_id"]}}
+    )
+    
+    return {"message": "Post liked successfully"}
+
+@router.delete("/{post_id}/unlike")
+async def unlike_post(
+    post_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Unlike a post."""
+    db = get_database()
+    
+    try:
+        post = await db.posts.find_one({"_id": ObjectId(post_id)})
+    except:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid post ID"
+        )
+    
+    if not post:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Post not found"
+        )
+    
+    # Check if not liked
+    if current_user["_id"] not in post.get("likes", []):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Post not liked"
+        )
+    
+    # Remove like
+    await db.posts.update_one(
+        {"_id": ObjectId(post_id)},
+        {"$pull": {"likes": current_user["_id"]}}
+    )
+    
+    return {"message": "Post unliked successfully"}
+
+@router.post("/upload-media")
+async def upload_media(
+    file: UploadFile = File(...),
+    current_user: dict = Depends(get_current_user)
+):
+    """Upload media file to Cloudinary."""
+    # Validate file type
+    allowed_types = ["image/jpeg", "image/png", "image/gif", "video/mp4", "video/avi"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid file type. Only images and videos are allowed."
+        )
+    
+    # Validate file size (10MB limit)
+    if file.size > 10 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="File too large. Maximum size is 10MB."
+        )
+    
+    try:
+        # Upload to Cloudinary
+        result = cloudinary.uploader.upload(
+            file.file,
+            folder="social_media_app",
+            resource_type="auto"
+        )
+        
+        return {
+            "url": result["secure_url"],
+            "public_id": result["public_id"],
+            "media_type": "image" if result["resource_type"] == "image" else "video"
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to upload file: {str(e)}"
+        )

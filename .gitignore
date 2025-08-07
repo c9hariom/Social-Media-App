@@ -1,0 +1,15 @@
+backend/venv/
+backend/env
+backend/env.local
+backend/env.development.local
+backend/env.production.local
+backend/env.test.local
+backend/env.development
+backend/env.production
+backend/env.test
+backend/env.local
+backend/env.development.local
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.env
