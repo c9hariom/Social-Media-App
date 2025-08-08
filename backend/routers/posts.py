@@ -78,6 +78,7 @@ async def get_posts(
     current_user: Optional[dict] = Depends(get_current_user_optional)
 ):
     """Get all posts with pagination."""
+    print(f"Backend: get_posts called with skip={skip}, limit={limit}, current_user={current_user is not None}")
     db = get_database()
     
     # Build query for public posts or posts from followed users
@@ -85,6 +86,7 @@ async def get_posts(
         # Get user's following list
         user = await db.users.find_one({"_id": current_user["_id"]})
         following_ids = user.get("following", [])
+        print(f"Backend: User following {len(following_ids)} users")
         
         # Query for public posts or posts from followed users
         query = {
@@ -98,9 +100,12 @@ async def get_posts(
         # Only public posts for non-authenticated users
         query = {"is_public": True}
     
+    print(f"Backend: Query: {query}")
+    
     # Get posts
     cursor = db.posts.find(query).sort("created_at", -1).skip(skip).limit(limit)
     posts = await cursor.to_list(length=limit)
+    print(f"Backend: Found {len(posts)} posts")
     
     # Get user info for each post
     user_ids = [post["user_id"] for post in posts]
@@ -132,6 +137,7 @@ async def get_posts(
             updated_at=post["updated_at"]
         ))
     
+    print(f"Backend: Returning {len(post_responses)} posts")
     return post_responses
 
 @router.get("/{post_id}", response_model=PostResponse)

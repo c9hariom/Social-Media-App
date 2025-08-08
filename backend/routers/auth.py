@@ -1,8 +1,8 @@
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Response, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from database import get_database
 from models.user import UserCreate, UserResponse
-from auth.jwt_handler import get_password_hash, verify_password, create_access_token, create_refresh_token
+from auth.jwt_handler import get_password_hash, verify_password, create_tokens_with_cookies, clear_auth_cookies
 from services.email_service import email_service
 from config import settings
 from datetime import datetime, timedelta
@@ -92,7 +92,7 @@ class LoginRequest(BaseModel):
     password: str
 
 @router.post("/login")
-async def login(login_data: LoginRequest):
+async def login(login_data: LoginRequest, response: Response):
     """Login user."""
     db = get_database()
     
@@ -116,17 +116,12 @@ async def login(login_data: LoginRequest):
             detail="Invalid username or password"
         )
     
-    # Create tokens
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": str(user["_id"])}, expires_delta=access_token_expires
-    )
-    
-    refresh_token = create_refresh_token(data={"sub": str(user["_id"])})
+    # Create tokens with cookies
+    tokens = create_tokens_with_cookies(response, data={"sub": str(user["_id"])})
     
     return {
-        "access_token": access_token,
-        "refresh_token": refresh_token,
+        "access_token": tokens["access_token"],
+        "refresh_token": tokens["refresh_token"],
         "token_type": "bearer",
         "user": {
             "id": str(user["_id"]),
@@ -137,9 +132,24 @@ async def login(login_data: LoginRequest):
         }
     }
 
+@router.post("/logout")
+async def logout(response: Response):
+    """Logout user by clearing cookies."""
+    clear_auth_cookies(response)
+    return {"message": "Logged out successfully"}
+
 @router.post("/refresh")
-async def refresh_token(refresh_token: str):
-    """Refresh access token."""
+async def refresh_token(request: Request, response: Response):
+    """Refresh access token using refresh token from cookies."""
+    # Get refresh token from cookies
+    refresh_token = request.cookies.get("refresh_token")
+    
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="No refresh token found"
+        )
+    
     payload = verify_token(refresh_token)
     if payload is None:
         raise HTTPException(
@@ -154,14 +164,11 @@ async def refresh_token(refresh_token: str):
             detail="Invalid refresh token"
         )
     
-    # Create new access token
-    access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(
-        data={"sub": user_id}, expires_delta=access_token_expires
-    )
+    # Create new tokens with cookies
+    tokens = create_tokens_with_cookies(response, data={"sub": user_id})
     
     return {
-        "access_token": access_token,
+        "access_token": tokens["access_token"],
         "token_type": "bearer"
     }
 

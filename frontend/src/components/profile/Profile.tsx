@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/auth';
 import { apiService } from '../../services/api';
 import { toast } from 'react-hot-toast';
 import ProfileImage from '../common/ProfileImage';
+import ImageCropper from '../common/ImageCropper';
 
 interface ProfileForm {
   full_name: string;
@@ -14,27 +15,13 @@ interface ProfileForm {
   birth_date: string;
 }
 
-interface CropArea {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 const Profile: React.FC = () => {
   const { user, logout, updateUser } = useAuthStore();
   const [isEditing, setIsEditing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showImageCropper, setShowImageCropper] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [cropArea, setCropArea] = useState<CropArea>({ x: 0, y: 0, width: 200, height: 200 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [imageSize, setImageSize] = useState({ width: 0, height: 0 });
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const [formData, setFormData] = useState<ProfileForm>({
     full_name: user?.full_name || '',
@@ -76,98 +63,48 @@ const Profile: React.FC = () => {
     // Create preview for cropping
     const reader = new FileReader();
     reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        setSelectedImage(e.target?.result as string);
-        setImageSize({ width: img.width, height: img.height });
-        setShowImageCropper(true);
-        setZoom(1);
-        // Reset crop area to center with profile size (400x400)
-        const containerWidth = 400;
-        const containerHeight = 400;
-        const cropSize = Math.min(containerWidth, containerHeight) * 0.8;
-        setCropArea({
-          x: (containerWidth - cropSize) / 2,
-          y: (containerHeight - cropSize) / 2,
-          width: cropSize,
-          height: cropSize
-        });
-      };
-      img.src = e.target?.result as string;
+      setSelectedImage(e.target?.result as string);
+      setShowImageCropper(true);
     };
     reader.readAsDataURL(file);
   };
 
-  const handleCropAndUpload = async () => {
-    if (!selectedImage || !imageRef.current) return;
-
+  const handleCropAndUpload = async (croppedBlob: Blob) => {
     setIsUploading(true);
     try {
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      const img = new Image();
+      console.log('Starting profile photo upload...');
+      const formData = new FormData();
+      formData.append('file', croppedBlob, 'profile.jpg');
       
-      img.onload = () => {
-        // Calculate the actual crop coordinates based on zoom and container
-        const containerRect = containerRef.current?.getBoundingClientRect();
-        const imageRect = imageRef.current?.getBoundingClientRect();
-        
-        if (!containerRect || !imageRect) return;
-        
-        // Calculate the scale factor between displayed image and actual image
-        const scaleX = img.width / imageRect.width;
-        const scaleY = img.height / imageRect.height;
-        
-        // Calculate actual crop coordinates
-        const actualCropX = (cropArea.x - (imageRect.left - containerRect.left)) * scaleX;
-        const actualCropY = (cropArea.y - (imageRect.top - containerRect.top)) * scaleY;
-        const actualCropWidth = cropArea.width * scaleX;
-        const actualCropHeight = cropArea.height * scaleY;
-        
-        // Set canvas size to final profile image size (400x400)
-        canvas.width = 400;
-        canvas.height = 400;
-        
-        // Draw the cropped portion scaled to final size
-        ctx?.drawImage(
-          img,
-          actualCropX, actualCropY, actualCropWidth, actualCropHeight,
-          0, 0, 400, 400
-        );
-        
-        // Convert to blob and upload
-        canvas.toBlob(async (blob) => {
-          if (!blob) {
-            toast.error('Failed to process image');
-            return;
-          }
-
-          const formData = new FormData();
-          formData.append('file', blob, 'profile.jpg');
-          
-          const result = await apiService.uploadProfileImage(formData);
-          
-          // Update user profile picture
-          await apiService.updateProfile({ profile_picture: result.url });
-          
-          // Update local user state
-          if (user) {
-            updateUser({ ...user, profile_picture: result.url });
-          }
-          
-          toast.success('Profile picture updated successfully!');
-          setShowImageCropper(false);
-          setSelectedImage(null);
-        }, 'image/jpeg', 0.9);
-      };
+      console.log('Uploading to API...');
+      const result = await apiService.uploadProfileImage(formData);
+      console.log('Upload result:', result);
       
-      img.src = selectedImage;
+      // Update user profile picture
+      console.log('Updating profile with new picture URL:', result.url);
+      await apiService.updateProfile({ profile_picture: result.url });
+      
+      // Update local user state
+      if (user) {
+        const updatedUser = { ...user, profile_picture: result.url };
+        console.log('Updating local user state:', updatedUser);
+        updateUser(updatedUser);
+      }
+      
+      toast.success('Profile picture updated successfully!');
+      setShowImageCropper(false);
+      setSelectedImage(null);
     } catch (error: any) {
-      toast.error('Failed to upload profile picture');
-      console.error('Upload error:', error);
+      console.error('Profile photo upload error:', error);
+      toast.error(`Failed to upload profile picture: ${error.message || 'Unknown error'}`);
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleCancelCrop = () => {
+    setShowImageCropper(false);
+    setSelectedImage(null);
   };
 
   const handleSaveProfile = async () => {
@@ -197,74 +134,6 @@ const Profile: React.FC = () => {
     }
   };
 
-  const handleMouseDown = (e: React.MouseEvent) => {
-    setIsDragging(true);
-    setDragStart({ x: e.clientX - cropArea.x, y: e.clientY - cropArea.y });
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging) return;
-    
-    const newX = e.clientX - dragStart.x;
-    const newY = e.clientY - dragStart.y;
-    
-    // Constrain to container bounds
-    const maxX = 400 - cropArea.width;
-    const maxY = 400 - cropArea.height;
-    
-    setCropArea(prev => ({
-      ...prev,
-      x: Math.max(0, Math.min(newX, maxX)),
-      y: Math.max(0, Math.min(newY, maxY))
-    }));
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-  };
-
-  const handleZoomIn = () => {
-    setZoom(prev => Math.min(prev + 0.2, 3));
-  };
-
-  const handleZoomOut = () => {
-    setZoom(prev => Math.max(prev - 0.2, 0.5));
-  };
-
-  const handleResizeCrop = (direction: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const delta = 10;
-    
-    setCropArea(prev => {
-      let newCrop = { ...prev };
-      
-      switch (direction) {
-        case 'nw':
-          newCrop.x = Math.max(0, prev.x - delta);
-          newCrop.y = Math.max(0, prev.y - delta);
-          newCrop.width = Math.min(400 - newCrop.x, prev.width + delta);
-          newCrop.height = Math.min(400 - newCrop.y, prev.height + delta);
-          break;
-        case 'ne':
-          newCrop.y = Math.max(0, prev.y - delta);
-          newCrop.width = Math.min(400 - prev.x, prev.width + delta);
-          newCrop.height = Math.min(400 - newCrop.y, prev.height + delta);
-          break;
-        case 'sw':
-          newCrop.x = Math.max(0, prev.x - delta);
-          newCrop.width = Math.min(400 - newCrop.x, prev.width + delta);
-          newCrop.height = Math.min(400 - prev.y, prev.height + delta);
-          break;
-        case 'se':
-          newCrop.width = Math.min(400 - prev.x, prev.width + delta);
-          newCrop.height = Math.min(400 - prev.y, prev.height + delta);
-          break;
-      }
-      
-      return newCrop;
-    });
-  };
-
   return (
     <div className="bg-white rounded-xl shadow-lg">
       {/* Header */}
@@ -292,39 +161,41 @@ const Profile: React.FC = () => {
         </div>
       </div>
 
-      <div className="p-6">
+      <div className="p-4 lg:p-6">
         {!isEditing ? (
           // View Mode - Instagram-like layout
-          <div className="space-y-8">
+          <div className="space-y-6 lg:space-y-8">
             {/* Profile Header */}
-            <div className="flex items-start space-x-8">
+            <div className="flex flex-col lg:flex-row lg:items-start space-y-6 lg:space-y-0 lg:space-x-8">
               {/* Profile Picture */}
-              <div className="relative">
-                <ProfileImage
-                  src={user?.profile_picture || ''}
-                  alt={user?.full_name || 'Profile'}
-                  size="large"
-                  className="border-4 border-gray-200"
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-2 right-2 bg-blue-600 text-white rounded-full p-2 hover:bg-blue-700 transition-colors shadow-lg"
-                >
-                  <Camera className="w-4 h-4" />
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
+              <div className="flex justify-center lg:justify-start">
+                <div className="relative">
+                  <ProfileImage
+                    src={user?.profile_picture || ''}
+                    alt={user?.full_name || 'Profile'}
+                    size="large"
+                    className="border-4 border-gray-200 shadow-lg"
+                  />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute bottom-2 right-2 bg-blue-600 text-white rounded-full p-2 hover:bg-blue-700 transition-colors shadow-lg"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
+                </div>
               </div>
 
               {/* Profile Info */}
-              <div className="flex-1">
-                <div className="flex items-center space-x-4 mb-4">
-                  <h1 className="text-2xl font-light text-gray-900">{user?.username}</h1>
+              <div className="flex-1 text-center lg:text-left">
+                <div className="flex flex-col lg:flex-row lg:items-center space-y-2 lg:space-y-0 lg:space-x-4 mb-4">
+                  <h1 className="text-xl lg:text-2xl font-light text-gray-900">{user?.username}</h1>
                   {user?.is_verified && (
                     <div className="inline-flex items-center px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full">
                       <span>✓ Verified</span>
@@ -333,7 +204,7 @@ const Profile: React.FC = () => {
                 </div>
 
                 {/* Stats */}
-                <div className="flex space-x-8 mb-4">
+                <div className="flex justify-center lg:justify-start space-x-8 mb-4">
                   <div className="text-center">
                     <span className="font-semibold text-gray-900">{user?.posts_count || 0}</span>
                     <span className="text-gray-600 ml-1">posts</span>
@@ -352,20 +223,20 @@ const Profile: React.FC = () => {
                 <div className="mb-4">
                   <h2 className="font-semibold text-gray-900 mb-1">{user?.full_name}</h2>
                   {user?.bio && (
-                    <p className="text-gray-700 whitespace-pre-wrap">{user.bio}</p>
+                    <p className="text-gray-700 whitespace-pre-wrap text-sm lg:text-base">{user.bio}</p>
                   )}
                 </div>
 
                 {/* Profile Details */}
                 <div className="space-y-2 text-sm text-gray-600">
                   {user?.location && (
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center justify-center lg:justify-start space-x-2">
                       <MapPin className="w-4 h-4" />
                       <span>{user.location}</span>
                     </div>
                   )}
                   {user?.website && (
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center justify-center lg:justify-start space-x-2">
                       <Globe className="w-4 h-4" />
                       <a 
                         href={user.website} 
@@ -377,7 +248,7 @@ const Profile: React.FC = () => {
                       </a>
                     </div>
                   )}
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center justify-center lg:justify-start space-x-2">
                     <Calendar className="w-4 h-4" />
                     <span>Joined {new Date(user?.created_at || '').toLocaleDateString()}</span>
                   </div>
@@ -490,120 +361,17 @@ const Profile: React.FC = () => {
         )}
       </div>
 
-      {/* Enhanced Image Cropper Modal */}
+      {/* Image Cropper Modal */}
       {showImageCropper && selectedImage && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white rounded-xl shadow-2xl p-6 max-w-2xl w-full"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-gray-900">Crop Profile Picture</h3>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={handleZoomOut}
-                  className="p-2 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100"
-                  disabled={zoom <= 0.5}
-                >
-                  <ZoomOut className="w-4 h-4" />
-                </button>
-                <span className="text-sm text-gray-600">{Math.round(zoom * 100)}%</span>
-                <button
-                  onClick={handleZoomIn}
-                  className="p-2 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100"
-                  disabled={zoom >= 3}
-                >
-                  <ZoomIn className="w-4 h-4" />
-                </button>
-                <button 
-                  onClick={() => {
-                    setShowImageCropper(false);
-                    setSelectedImage(null);
-                  }} 
-                  className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative w-full h-96 bg-gray-100 rounded-lg overflow-hidden mb-4">
-              <div
-                ref={containerRef}
-                className="relative w-full h-full overflow-hidden"
-                style={{ transform: `scale(${zoom})` }}
-              >
-                <img
-                  ref={imageRef}
-                  src={selectedImage}
-                  alt="Crop preview"
-                  className="w-full h-full object-contain"
-                  draggable={false}
-                />
-                
-                {/* Crop Area */}
-                <div
-                  className="absolute border-2 border-blue-500 bg-blue-500 bg-opacity-20 cursor-move"
-                  style={{
-                    left: cropArea.x,
-                    top: cropArea.y,
-                    width: cropArea.width,
-                    height: cropArea.height,
-                  }}
-                  onMouseDown={handleMouseDown}
-                  onMouseMove={handleMouseMove}
-                  onMouseUp={handleMouseUp}
-                  onMouseLeave={handleMouseUp}
-                >
-                  {/* Resize Handles */}
-                  <div
-                    className="absolute -top-1 -left-1 w-3 h-3 bg-blue-500 rounded-full cursor-nw-resize"
-                    onMouseDown={(e) => handleResizeCrop('nw', e)}
-                  />
-                  <div
-                    className="absolute -top-1 -right-1 w-3 h-3 bg-blue-500 rounded-full cursor-ne-resize"
-                    onMouseDown={(e) => handleResizeCrop('ne', e)}
-                  />
-                  <div
-                    className="absolute -bottom-1 -left-1 w-3 h-3 bg-blue-500 rounded-full cursor-sw-resize"
-                    onMouseDown={(e) => handleResizeCrop('sw', e)}
-                  />
-                  <div
-                    className="absolute -bottom-1 -right-1 w-3 h-3 bg-blue-500 rounded-full cursor-se-resize"
-                    onMouseDown={(e) => handleResizeCrop('se', e)}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="text-sm text-gray-600">
-                <p>• Drag to move crop area</p>
-                <p>• Use corner handles to resize</p>
-                <p>• Use zoom controls to adjust view</p>
-              </div>
-              <div className="flex space-x-3">
-                <button
-                  onClick={() => {
-                    setShowImageCropper(false);
-                    setSelectedImage(null);
-                  }}
-                  className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleCropAndUpload}
-                  disabled={isUploading}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {isUploading ? 'Uploading...' : 'Crop & Upload'}
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
+        <ImageCropper
+          image={selectedImage}
+          onCrop={handleCropAndUpload}
+          onCancel={handleCancelCrop}
+          aspectRatio={1}
+          cropShape="circle"
+          title="Crop Profile Picture"
+          isUploading={isUploading}
+        />
       )}
     </div>
   );

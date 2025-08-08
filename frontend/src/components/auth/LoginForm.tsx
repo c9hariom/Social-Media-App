@@ -51,13 +51,11 @@ const LoginForm: React.FC = () => {
         is_followed_by: false,
       };
       
-      // Store tokens and user data
-      localStorage.setItem('access_token', response.access_token);
-      localStorage.setItem('refresh_token', response.refresh_token);
+      // Store user data in localStorage (tokens are now in cookies)
       localStorage.setItem('user', JSON.stringify(completeUser));
       
       // Update auth store
-      login(completeUser, response.access_token);
+      login(completeUser);
       
       toast.success('Login successful!');
       navigate('/dashboard');

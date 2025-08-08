@@ -110,6 +110,7 @@ export interface CreatePostForm {
   media_url?: string;
   media_type?: string;
   location?: string;
+  tags?: string[];
   is_public: boolean;
 }
 

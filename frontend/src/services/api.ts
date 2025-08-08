@@ -15,61 +15,38 @@ class ApiService {
   private api: AxiosInstance;
 
   constructor() {
-    const apiUrl = process.env.REACT_APP_API_URL;
-    if (!apiUrl) {
-      throw new Error('REACT_APP_API_URL environment variable is required');
-    }
-
+    console.log('API Service: Initializing with base URL:', process.env.REACT_APP_API_URL);
+    
     this.api = axios.create({
-      baseURL: apiUrl,
+      baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8000',
+      timeout: 10000,
       headers: {
         'Content-Type': 'application/json',
       },
+      withCredentials: true, // Enable cookies
     });
 
-    // Request interceptor to add auth token
-    this.api.interceptors.request.use(
-      (config) => {
-        const token = localStorage.getItem('access_token');
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
-        return config;
-      },
-      (error) => {
-        return Promise.reject(error);
-      }
-    );
-
-    // Response interceptor to handle token refresh
+    // Response interceptor to handle authentication failures
     this.api.interceptors.response.use(
       (response) => response,
       async (error) => {
-        const originalRequest = error.config;
-
-        if (error.response?.status === 401 && !originalRequest._retry) {
-          originalRequest._retry = true;
-
-          try {
-            const refreshToken = localStorage.getItem('refresh_token');
-            if (refreshToken) {
-              const response = await this.refreshToken(refreshToken);
-              localStorage.setItem('access_token', response.access_token);
-              
-              originalRequest.headers.Authorization = `Bearer ${response.access_token}`;
-              return this.api(originalRequest);
-            }
-          } catch (refreshError) {
-            localStorage.removeItem('access_token');
-            localStorage.removeItem('refresh_token');
-            localStorage.removeItem('user');
-            window.location.href = '/login';
-          }
+        // If 401 error, simply logout and redirect to login
+        if (error.response?.status === 401) {
+          this.handleAuthFailure();
         }
-
         return Promise.reject(error);
       }
     );
+  }
+
+  private handleAuthFailure() {
+    // Clear user data
+    localStorage.removeItem('user');
+    
+    // Redirect to login
+    if (typeof window !== 'undefined') {
+      window.location.href = '/login';
+    }
   }
 
   // Auth endpoints
@@ -83,8 +60,8 @@ class ApiService {
     return response.data;
   }
 
-  async refreshToken(refreshToken: string): Promise<{ access_token: string; token_type: string }> {
-    const response = await this.api.post('/auth/refresh', { refresh_token: refreshToken });
+  async logout(): Promise<ApiResponse<{ message: string }>> {
+    const response = await this.api.post('/auth/logout');
     return response.data;
   }
 
@@ -100,11 +77,6 @@ class ApiService {
 
   async verifyEmail(token: string): Promise<ApiResponse<{ message: string }>> {
     const response = await this.api.post('/auth/verify-email', { token });
-    return response.data;
-  }
-
-  async logout(): Promise<ApiResponse<{ message: string }>> {
-    const response = await this.api.post('/auth/logout');
     return response.data;
   }
 
@@ -127,12 +99,15 @@ class ApiService {
     };
   }
 
-  async uploadProfileImage(formData: FormData): Promise<{ url: string }> {
+  async uploadProfileImage(formData: FormData): Promise<{ url: string; large_url?: string; medium_url?: string; small_url?: string }> {
+    console.log('API Service: Starting profile image upload...');
     const response = await this.api.post('/users/upload-profile-image', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
+    
+    console.log('API Service: Upload response:', response.data);
     
     // Convert relative URL to absolute URL
     const baseUrl = process.env.REACT_APP_API_URL;
@@ -140,7 +115,14 @@ class ApiService {
       ? response.data.url 
       : `${baseUrl}${response.data.url}`;
     
-    return { url: imageUrl };
+    console.log('API Service: Final image URL:', imageUrl);
+    
+    return { 
+      url: imageUrl,
+      large_url: response.data.large_url ? `${baseUrl}${response.data.large_url}` : undefined,
+      medium_url: response.data.medium_url ? `${baseUrl}${response.data.medium_url}` : undefined,
+      small_url: response.data.small_url ? `${baseUrl}${response.data.small_url}` : undefined
+    };
   }
 
   // User endpoints
@@ -188,9 +170,11 @@ class ApiService {
   }
 
   async getPosts(page: number = 1, limit: number = 20, activityType?: string): Promise<Post[]> {
+    console.log('API Service: Fetching posts with params:', { page, limit, activityType });
     const response = await this.api.get('/posts', {
       params: { page, limit, activity_type: activityType },
     });
+    console.log('API Service: Posts response:', response.data);
     return response.data;
   }
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 interface ProfileImageProps {
   src: string;
@@ -15,6 +15,8 @@ const ProfileImage: React.FC<ProfileImageProps> = ({
   className = '',
   onClick
 }) => {
+  const [imageError, setImageError] = useState(false);
+
   const getSizeClasses = () => {
     switch (size) {
       case 'small':
@@ -38,12 +40,52 @@ const ProfileImage: React.FC<ProfileImageProps> = ({
     return `${baseUrl}${imageUrl}`;
   };
 
+  // Generate different size URLs for profile images
+  const getOptimizedImageUrl = (imageUrl: string) => {
+    if (!imageUrl) return '';
+    
+    if (imageUrl.startsWith('http')) {
+      return imageUrl;
+    }
+    
+    const baseUrl = process.env.REACT_APP_API_URL;
+    
+    // If it's a profile image, try to use the appropriate size
+    if (imageUrl.includes('/uploads/profile_images/')) {
+      const basePath = imageUrl.replace('/uploads/profile_images/', '');
+      const filename = basePath.split('/').pop();
+      
+      if (filename) {
+        const sizeMap = {
+          small: 'small',
+          medium: 'medium', 
+          large: 'large'
+        };
+        
+        const sizePath = sizeMap[size];
+        if (sizePath) {
+          return `${baseUrl}/uploads/profile_images/${sizePath}/${filename}`;
+        }
+      }
+    }
+    
+    return `${baseUrl}${imageUrl}`;
+  };
+
+  const handleImageError = () => {
+    setImageError(true);
+  };
+
+  const imageUrl = getOptimizedImageUrl(src);
+  const fallbackUrl = 'https://via.placeholder.com/150?text=' + encodeURIComponent(alt.charAt(0).toUpperCase());
+
   return (
     <img
-      src={getImageUrl(src) || 'https://via.placeholder.com/150'}
+      src={imageError ? fallbackUrl : (imageUrl || fallbackUrl)}
       alt={alt}
       className={`${getSizeClasses()} rounded-full object-cover ${className}`}
       onClick={onClick}
+      onError={handleImageError}
       style={{ cursor: onClick ? 'pointer' : 'default' }}
     />
   );

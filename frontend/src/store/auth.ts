@@ -4,8 +4,6 @@ import { User } from '../types';
 
 interface AuthState {
   user: User | null;
-  accessToken: string | null;
-  refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
@@ -14,10 +12,9 @@ interface AuthState {
 interface AuthActions {
   setUser: (user: User) => void;
   updateUser: (userData: Partial<User>) => void;
-  setTokens: (accessToken: string, refreshToken: string) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
-  login: (user: User, accessToken: string) => void;
+  login: (user: User) => void;
   logout: () => void;
   clearError: () => void;
 }
@@ -29,8 +26,6 @@ export const useAuthStore = create<AuthStore>()(
     (set, get) => ({
       // State
       user: null,
-      accessToken: null,
-      refreshToken: null,
       isAuthenticated: false,
       isLoading: false,
       error: null,
@@ -48,13 +43,6 @@ export const useAuthStore = create<AuthStore>()(
           user: state.user ? { ...state.user, ...userData } : null,
         })),
 
-      setTokens: (accessToken: string, refreshToken: string) =>
-        set({
-          accessToken,
-          refreshToken,
-          error: null,
-        }),
-
       setLoading: (isLoading: boolean) =>
         set({
           isLoading,
@@ -66,10 +54,9 @@ export const useAuthStore = create<AuthStore>()(
           isLoading: false,
         }),
 
-      login: (user: User, accessToken: string) =>
+      login: (user: User) =>
         set({
           user,
-          accessToken,
           isAuthenticated: true,
           error: null,
         }),
@@ -77,8 +64,6 @@ export const useAuthStore = create<AuthStore>()(
       logout: () =>
         set({
           user: null,
-          accessToken: null,
-          refreshToken: null,
           isAuthenticated: false,
           isLoading: false,
           error: null,
@@ -93,8 +78,6 @@ export const useAuthStore = create<AuthStore>()(
       name: 'auth-storage',
       partialize: (state) => ({
         user: state.user,
-        accessToken: state.accessToken,
-        refreshToken: state.refreshToken,
         isAuthenticated: state.isAuthenticated,
       }),
     }

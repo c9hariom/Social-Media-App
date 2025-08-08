@@ -53,8 +53,8 @@ app.include_router(stories.router, prefix="/api")
 
 # Mount static files for uploaded images
 uploads_dir = Path("uploads")
-if uploads_dir.exists():
-    app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+uploads_dir.mkdir(exist_ok=True)  # Create uploads directory if it doesn't exist
+app.mount("/api/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 @app.get("/")
 async def root():

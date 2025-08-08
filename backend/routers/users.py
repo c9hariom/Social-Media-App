@@ -431,25 +431,74 @@ async def upload_profile_image(
         profile_medium_dir = PROFILE_IMAGES_DIR / "medium"
         profile_small_dir = PROFILE_IMAGES_DIR / "small"
         
+        # Ensure all directories exist
+        PROFILE_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
         profile_large_dir.mkdir(parents=True, exist_ok=True)
         profile_medium_dir.mkdir(parents=True, exist_ok=True)
         profile_small_dir.mkdir(parents=True, exist_ok=True)
         
+        # Read the uploaded file content
+        content = await file.read()
+        
         # Save original file
         original_path = PROFILE_IMAGES_DIR / unique_filename
         with open(original_path, "wb") as buffer:
-            content = await file.read()
             buffer.write(content)
         
-        # For now, just save the original image
-        # TODO: Implement different sizes later
-        file_url = f"/uploads/profile_images/{unique_filename}"
+        # Create different sizes using PIL
+        try:
+            from PIL import Image
+            import io
+            
+            # Open the image
+            img = Image.open(io.BytesIO(content))
+            
+            # Convert to RGB if necessary
+            if img.mode in ('RGBA', 'LA', 'P'):
+                img = img.convert('RGB')
+            
+            # Create different sizes
+            sizes = {
+                'large': (400, 400),
+                'medium': (200, 200),
+                'small': (100, 100)
+            }
+            
+            for size_name, (width, height) in sizes.items():
+                # Resize image maintaining aspect ratio
+                resized_img = img.copy()
+                resized_img.thumbnail((width, height), Image.Resampling.LANCZOS)
+                
+                # Create a new image with the target size and paste the resized image
+                new_img = Image.new('RGB', (width, height), (255, 255, 255))
+                paste_x = (width - resized_img.width) // 2
+                paste_y = (height - resized_img.height) // 2
+                new_img.paste(resized_img, (paste_x, paste_y))
+                
+                # Save the resized image
+                size_path = PROFILE_IMAGES_DIR / size_name / unique_filename
+                new_img.save(size_path, 'JPEG', quality=85)
+            
+            # Return URLs for different sizes
+            file_url = f"/uploads/profile_images/{unique_filename}"
+            return {
+                "url": file_url,
+                "large_url": f"/uploads/profile_images/large/{unique_filename}",
+                "medium_url": f"/uploads/profile_images/medium/{unique_filename}",
+                "small_url": f"/uploads/profile_images/small/{unique_filename}",
+                "filename": unique_filename
+            }
+            
+        except ImportError:
+            # If PIL is not available, just save the original
+            file_url = f"/uploads/profile_images/{unique_filename}"
+            return {
+                "url": file_url,
+                "filename": unique_filename
+            }
         
-        return {
-            "url": file_url,
-            "filename": unique_filename
-        }
     except Exception as e:
+        print(f"Profile image upload error: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload profile image: {str(e)}"
