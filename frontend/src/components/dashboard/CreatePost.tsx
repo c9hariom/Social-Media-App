@@ -1,104 +1,88 @@
 import React, { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
-import { Plus, Image, MapPin, Users, Music, Video, Globe, X, Upload, Eye } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { Plus, X, Upload, MapPin, Eye } from 'lucide-react';
 import { useAuthStore } from '../../store/auth';
 import { apiService } from '../../services/api';
 import { toast } from 'react-hot-toast';
 import { CreatePostForm } from '../../types';
 
-const CreatePost: React.FC = () => {
-  const [isOpen, setIsOpen] = useState(false);
+interface CreatePostProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const CreatePost: React.FC<CreatePostProps> = ({ isOpen, onClose }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [uploadedMedia, setUploadedMedia] = useState<{ url: string; type: string; originalUrl?: string } | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadedMedia, setUploadedMedia] = useState<{ url: string; type: string; originalUrl?: string } | null>(null);
+  const [pendingImageBlob, setPendingImageBlob] = useState<File | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
   const [showFullImage, setShowFullImage] = useState(false);
-  const [pendingImageBlob, setPendingImageBlob] = useState<Blob | null>(null);
   const { user } = useAuthStore();
 
   const {
     register,
     handleSubmit,
-    reset,
-    watch,
-    setValue,
     formState: { errors },
-  } = useForm<CreatePostForm>({
-    defaultValues: {
-      content: '',
-      location: '',
-      is_public: true,
-    },
-  });
-
-  // Separate state for tags
-  const [tags, setTags] = useState<string[]>([]);
+    setValue,
+    reset
+  } = useForm<CreatePostForm>();
 
   const handleMediaUpload = async (files: FileList) => {
-    if (files.length === 0) return;
+    const file = files[0];
+    if (!file) return;
 
-    const file = files[0]; // Only handle one file for now
-    
     // Validate file type
     if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) {
-      toast.error('Please select a valid image or video file');
+      toast.error('Please select an image or video file');
       return;
     }
 
-    // Validate file size (max 10MB)
+    // Validate file size (10MB limit)
     if (file.size > 10 * 1024 * 1024) {
-      toast.error('File size should be less than 10MB');
+      toast.error('File size must be less than 10MB');
       return;
     }
 
     // Store the file for later upload
     setPendingImageBlob(file);
-    
-    // Create preview URL
     const previewUrl = URL.createObjectURL(file);
     setUploadedMedia({ 
       url: previewUrl, 
       type: file.type.startsWith('image/') ? 'image' : 'video',
-      originalUrl: previewUrl
+      originalUrl: previewUrl // Store original URL for full view
     });
     setValue('media_type', file.type.startsWith('image/') ? 'image' : 'video');
   };
 
   const uploadMedia = async (file: File) => {
-    setIsUploading(true);
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('media_type', file.type.startsWith('image/') ? 'image' : 'video');
+
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      
       const response = await apiService.uploadMedia(formData);
-      setUploadedMedia({ 
-        url: response.url, 
-        type: response.media_type,
-        originalUrl: uploadedMedia?.originalUrl
-      });
-      setValue('media_url', response.url);
-      setValue('media_type', response.media_type);
-      
-      toast.success('Media uploaded successfully!');
-    } catch (error: any) {
-      toast.error('Failed to upload media');
-      console.error('Upload error:', error);
-    } finally {
-      setIsUploading(false);
+      return response;
+    } catch (error) {
+      console.error('Error uploading media:', error);
+      throw error;
     }
   };
 
   const removeMedia = () => {
     setUploadedMedia(null);
     setPendingImageBlob(null);
-    setValue('media_url', undefined);
-    setValue('media_type', undefined);
+    setValue('media_url', '');
+    setValue('media_type', '');
   };
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const files = e.dataTransfer.files;
-    handleMediaUpload(files);
+    if (files.length > 0) {
+      handleMediaUpload(files);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -106,77 +90,70 @@ const CreatePost: React.FC = () => {
   };
 
   const onSubmit = async (data: CreatePostForm) => {
-    if (!data.content.trim()) {
-      toast.error('Please enter some content');
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      // Upload pending media if exists
       let mediaUrl = '';
       let mediaType = '';
-      
+
+      // Upload media if present
       if (pendingImageBlob) {
         setIsUploading(true);
         try {
-          const formData = new FormData();
-          formData.append('file', pendingImageBlob, 'post-media');
-          
-          const response = await apiService.uploadMedia(formData);
-          mediaUrl = response.url;
-          mediaType = response.media_type;
-          
-          toast.success('Media uploaded successfully!');
-        } catch (error: any) {
-          toast.error('Failed to upload media');
-          console.error('Upload error:', error);
-          setIsSubmitting(false);
-          return;
-        } finally {
+          const mediaResponse = await uploadMedia(pendingImageBlob);
+          mediaUrl = mediaResponse.url;
+          mediaType = mediaResponse.media_type;
           setIsUploading(false);
+        } catch (error) {
+          setIsUploading(false);
+          toast.error('Failed to upload media');
+          return;
         }
       }
-      
-      // Get current form values to ensure we have the latest data
-      const currentValues = watch();
-      
+
+      // Create post
       const postData = {
-        content: data.content,
-        location: currentValues.location || '',
-        tags: tags, // Use the separate tags state
-        is_public: data.is_public,
-        media_url: mediaUrl || currentValues.media_url || '',
-        media_type: mediaType || currentValues.media_type || '',
+        ...data,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        tags: tags
       };
 
       await apiService.createPost(postData);
+      
+      // Update uploaded media with final URL
+      if (mediaUrl) {
+        setUploadedMedia({ 
+          url: mediaUrl, 
+          type: mediaType,
+          originalUrl: uploadedMedia?.originalUrl // Preserve original URL
+        });
+      }
+
       toast.success('Post created successfully!');
-      reset({
-        content: '',
-        location: '',
-        is_public: true,
-        media_url: '',
-        media_type: '',
-      });
+      
+      // Reset form
+      reset();
       setUploadedMedia(null);
       setPendingImageBlob(null);
-      setTags([]); // Reset tags
-      setIsOpen(false);
+      setTags([]);
       
-      // Trigger feed refresh by dispatching a custom event
+      // Close modal
+      onClose();
+      
+      // Dispatch event to refresh feed
       window.dispatchEvent(new CustomEvent('postCreated'));
     } catch (error: any) {
-      toast.error('Failed to create post');
-      console.error('Create post error:', error);
+      console.error('Error creating post:', error);
+      toast.error(error.response?.data?.detail || 'Failed to create post');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const addTag = (tag: string) => {
-    if (tag.trim() && !tags.includes(tag.trim())) {
-      setTags([...tags, tag.trim()]);
+    const trimmedTag = tag.trim().toLowerCase();
+    if (trimmedTag && !tags.includes(trimmedTag)) {
+      setTags([...tags, trimmedTag]);
     }
   };
 
@@ -188,9 +165,9 @@ const CreatePost: React.FC = () => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
       const input = e.currentTarget;
-      const tag = input.value.trim();
-      if (tag) {
-        addTag(tag);
+      const value = input.value;
+      if (value) {
+        addTag(value);
         input.value = '';
       }
     }
@@ -209,7 +186,7 @@ const CreatePost: React.FC = () => {
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-2xl font-bold text-gray-900">Create Post</h2>
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={onClose}
                 className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"
               >
                 <X className="w-5 h-5" />
@@ -388,7 +365,7 @@ const CreatePost: React.FC = () => {
               <div className="flex space-x-3">
                 <button
                   type="button"
-                  onClick={() => setIsOpen(false)}
+                  onClick={onClose}
                   className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
                 >
                   Cancel

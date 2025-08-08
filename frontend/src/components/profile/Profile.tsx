@@ -63,8 +63,8 @@ const Profile: React.FC = () => {
     // Create preview for cropping
     const reader = new FileReader();
     reader.onload = (e) => {
-      setSelectedImage(e.target?.result as string);
-      setShowImageCropper(true);
+        setSelectedImage(e.target?.result as string);
+        setShowImageCropper(true);
     };
     reader.readAsDataURL(file);
   };
@@ -73,27 +73,27 @@ const Profile: React.FC = () => {
     setIsUploading(true);
     try {
       console.log('Starting profile photo upload...');
-      const formData = new FormData();
+          const formData = new FormData();
       formData.append('file', croppedBlob, 'profile.jpg');
-      
+          
       console.log('Uploading to API...');
-      const result = await apiService.uploadProfileImage(formData);
+          const result = await apiService.uploadProfileImage(formData);
       console.log('Upload result:', result);
-      
-      // Update user profile picture
+          
+          // Update user profile picture
       console.log('Updating profile with new picture URL:', result.url);
-      await apiService.updateProfile({ profile_picture: result.url });
-      
-      // Update local user state
-      if (user) {
+          await apiService.updateProfile({ profile_picture: result.url });
+          
+          // Update local user state
+          if (user) {
         const updatedUser = { ...user, profile_picture: result.url };
         console.log('Updating local user state:', updatedUser);
         updateUser(updatedUser);
-      }
-      
-      toast.success('Profile picture updated successfully!');
-      setShowImageCropper(false);
-      setSelectedImage(null);
+          }
+          
+          toast.success('Profile picture updated successfully!');
+          setShowImageCropper(false);
+          setSelectedImage(null);
     } catch (error: any) {
       console.error('Profile photo upload error:', error);
       toast.error(`Failed to upload profile picture: ${error.message || 'Unknown error'}`);
@@ -169,26 +169,26 @@ const Profile: React.FC = () => {
             <div className="flex flex-col lg:flex-row lg:items-start space-y-6 lg:space-y-0 lg:space-x-8">
               {/* Profile Picture */}
               <div className="flex justify-center lg:justify-start">
-                <div className="relative">
-                  <ProfileImage
-                    src={user?.profile_picture || ''}
-                    alt={user?.full_name || 'Profile'}
-                    size="large"
+              <div className="relative">
+                <ProfileImage
+                  src={user?.profile_picture || ''}
+                  alt={user?.full_name || 'Profile'}
+                  size="large"
                     className="border-4 border-gray-200 shadow-lg"
-                  />
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="absolute bottom-2 right-2 bg-blue-600 text-white rounded-full p-2 hover:bg-blue-700 transition-colors shadow-lg"
-                  >
-                    <Camera className="w-4 h-4" />
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-2 right-2 bg-blue-600 text-white rounded-full p-2 hover:bg-blue-700 transition-colors shadow-lg"
+                >
+                  <Camera className="w-4 h-4" />
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
                 </div>
               </div>
 
