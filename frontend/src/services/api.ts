@@ -65,6 +65,16 @@ class ApiService {
     return response.data;
   }
 
+  async refreshToken(): Promise<any> {
+    try {
+      const response = await this.api.post('/auth/refresh');
+      return response.data;
+    } catch (error) {
+      console.error('API Service: refreshToken error:', error);
+      throw error;
+    }
+  }
+
   async forgotPassword(email: string): Promise<ApiResponse<{ message: string }>> {
     const response = await this.api.post('/auth/forgot-password', { email });
     return response.data;
@@ -79,6 +89,19 @@ class ApiService {
     const response = await this.api.post('/auth/verify-email', { token });
     return response.data;
   }
+
+  // Check authentication status
+  async checkAuth(): Promise<any> {
+    try {
+      const response = await this.api.get('/auth/me');
+      return response.data;
+    } catch (error) {
+      console.error('API Service: checkAuth error:', error);
+      throw error;
+    }
+  }
+
+
 
   async uploadMedia(formData: FormData): Promise<{ url: string; media_type: string }> {
     const response = await this.api.post('/posts/upload-media', formData, {
@@ -109,31 +132,27 @@ class ApiService {
     
     console.log('API Service: Upload response:', response.data);
     
-    // Convert relative URL to absolute URL
-    const baseUrl = process.env.REACT_APP_API_URL;
-    const imageUrl = response.data.url.startsWith('http') 
-      ? response.data.url 
-      : `${baseUrl}${response.data.url}`;
-    
-    console.log('API Service: Final image URL:', imageUrl);
-    
-    return { 
-      url: imageUrl,
-      large_url: response.data.large_url ? `${baseUrl}${response.data.large_url}` : undefined,
-      medium_url: response.data.medium_url ? `${baseUrl}${response.data.medium_url}` : undefined,
-      small_url: response.data.small_url ? `${baseUrl}${response.data.small_url}` : undefined
-    };
+    // The backend should now return absolute URLs
+    return response.data;
   }
 
   // User endpoints
   async getProfile(): Promise<User> {
     const response = await this.api.get('/users/profile');
-    return response.data;
+    const userData = response.data;
+    
+    console.log('API Service: getProfile - raw response:', userData);
+    console.log('API Service: getProfile - profile_picture field:', userData.profile_picture);
+    
+    return userData;
   }
 
   async updateProfile(data: Partial<User>): Promise<User> {
     const response = await this.api.put('/users/profile', data);
-    return response.data;
+    const userData = response.data;
+    
+    console.log('API Service: updateProfile - profile_picture URL:', userData.profile_picture);
+    return userData;
   }
 
   async getUser(userId: string): Promise<User> {
@@ -156,10 +175,24 @@ class ApiService {
     return response.data;
   }
 
-  async searchUsers(query: string, limit: number = 20): Promise<User[]> {
-    const response = await this.api.get('/users/search', {
-      params: { q: query, limit },
+  async searchUsers(query: string, skip: number = 0, limit: number = 20): Promise<User[]> {
+    console.log('API Service: searchUsers called with query:', query, 'skip:', skip, 'limit:', limit);
+    const response = await this.api.get('/search-users', {
+      params: { search: query, skip, limit }
     });
+    console.log('API Service: searchUsers response:', response.data);
+    return response.data;
+  }
+
+  // Get users that current user is following
+  async getFollowing(): Promise<User[]> {
+    const response = await this.api.get('/users/following');
+    return response.data;
+  }
+
+  // Get suggested users (users not followed by current user)
+  async getSuggestions(page: number = 1, limit: number = 20): Promise<User[]> {
+    const response = await this.api.get(`/users/suggestions?page=${page}&limit=${limit}`);
     return response.data;
   }
 

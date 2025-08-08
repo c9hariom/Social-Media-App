@@ -41,9 +41,19 @@ async def get_current_user(request: Request, credentials: Optional[HTTPAuthoriza
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    # Validate user_id format
+    try:
+        object_id = ObjectId(user_id)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
     # Get user from database
     db = get_database()
-    user = await db.users.find_one({"_id": ObjectId(user_id)})
+    user = await db.users.find_one({"_id": object_id})
     
     if user is None:
         raise HTTPException(

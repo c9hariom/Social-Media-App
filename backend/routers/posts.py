@@ -112,18 +112,28 @@ async def get_posts(
     users = await db.users.find({"_id": {"$in": user_ids}}).to_list(length=len(user_ids))
     user_map = {str(user["_id"]): user for user in users}
     
+    print(f"Backend: get_posts - found {len(users)} users")
+    for user in users:
+        print(f"Backend: get_posts - user {user['username']} profile_picture: {user.get('profile_picture', 'NOT_FOUND')}")
+    
     # Convert to response models
     post_responses = []
     for post in posts:
         user = user_map.get(str(post["user_id"]), {})
         is_liked = current_user and current_user["_id"] in post.get("likes", [])
         
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
         post_responses.append(PostResponse(
             id=str(post["_id"]),
             user_id=str(post["user_id"]),
             username=user.get("username", ""),
             full_name=user.get("full_name", ""),
-            profile_picture=user.get("profile_picture", ""),
+            profile_picture=profile_picture,
             content=post["content"],
             media_url=post.get("media_url", ""),
             media_type=post.get("media_type", ""),

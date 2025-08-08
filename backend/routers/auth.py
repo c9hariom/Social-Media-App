@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException, status, Depends, Response, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from typing import Optional
 from database import get_database
 from models.user import UserCreate, UserResponse
 from auth.jwt_handler import get_password_hash, verify_password, create_tokens_with_cookies, clear_auth_cookies
@@ -119,6 +120,12 @@ async def login(login_data: LoginRequest, response: Response):
     # Create tokens with cookies
     tokens = create_tokens_with_cookies(response, data={"sub": str(user["_id"])})
     
+    # Convert relative profile picture URL to absolute URL (like posts do)
+    profile_picture = user.get("profile_picture", "")
+    if profile_picture and not profile_picture.startswith('http'):
+        base_url = "http://localhost:8000"
+        profile_picture = f"{base_url}{profile_picture}"
+    
     return {
         "access_token": tokens["access_token"],
         "refresh_token": tokens["refresh_token"],
@@ -128,6 +135,7 @@ async def login(login_data: LoginRequest, response: Response):
             "email": user["email"],
             "username": user["username"],
             "full_name": user["full_name"],
+            "profile_picture": profile_picture,
             "is_verified": user["is_verified"]
         }
     }
@@ -258,11 +266,11 @@ async def verify_email(token: str):
     return {"message": "Email verified successfully"}
 
 @router.get("/me", response_model=UserResponse)
-async def get_current_user_info(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def get_current_user_info(request: Request, credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
     """Get current user information."""
     from auth.dependencies import get_current_user
     
-    user = await get_current_user(credentials)
+    user = await get_current_user(request, credentials)
     
     return UserResponse(
         id=str(user["_id"]),

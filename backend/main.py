@@ -5,8 +5,9 @@ from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 import uvicorn
 from pathlib import Path
+from fastapi import Request
 
-from database import connect_to_mongo, close_mongo_connection
+from database import connect_to_mongo, close_mongo_connection, get_database
 from config import settings
 
 @asynccontextmanager
@@ -36,7 +37,18 @@ app = FastAPI(
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_URL],
+    allow_origins=[
+        settings.FRONTEND_URL,
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173"
+    ] if settings.FRONTEND_URL else [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173"
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -51,6 +63,119 @@ app.include_router(users.router, prefix="/api")
 app.include_router(posts.router, prefix="/api")
 app.include_router(stories.router, prefix="/api")
 
+@app.get("/test-search")
+async def test_search_endpoint(search: str):
+    """Test search endpoint without authentication."""
+    db = get_database()
+    
+    print(f"Test search called with: {search}")
+    
+    # Simple search query
+    query = {
+        "$or": [
+            {"username": {"$regex": search, "$options": "i"}},
+            {"full_name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}}
+        ]
+    }
+    
+    print(f"Test search query: {query}")
+    
+    # Get total count first
+    total_count = await db.users.count_documents({})
+    print(f"Total users in database: {total_count}")
+    
+    users = await db.users.find(query).limit(10).to_list(length=10)
+    
+    print(f"Found {len(users)} users matching search")
+    
+    return {
+        "search_term": search,
+        "total_found": len(users),
+        "total_users_in_db": total_count,
+        "users": [
+            {
+                "id": str(user["_id"]),
+                "username": user.get("username"),
+                "full_name": user.get("full_name"),
+                "email": user.get("email")
+            }
+            for user in users
+        ]
+    }
+
+@app.get("/api/search-users")
+async def search_users_endpoint(
+    search: str, 
+    skip: int = 0, 
+    limit: int = 20,
+    request: Request = None
+):
+    """Search users endpoint with optional authentication."""
+    db = get_database()
+    
+    print(f"Search endpoint called with: {search}, skip: {skip}, limit: {limit}")
+    
+    # Try to get current user if authenticated
+    current_user = None
+    try:
+        from auth.dependencies import get_current_user_optional
+        current_user = await get_current_user_optional(request, None)
+    except:
+        pass
+    
+    print(f"Current user: {current_user}")
+    
+    # Simple search query
+    query = {
+        "$or": [
+            {"username": {"$regex": search, "$options": "i"}},
+            {"full_name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}}
+        ]
+    }
+    
+    # Get users with pagination
+    cursor = db.users.find(query).skip(skip).limit(limit)
+    users = await cursor.to_list(length=limit)
+    
+    print(f"Found {len(users)} users")
+    
+    # Convert to response format
+    user_responses = []
+    for user in users:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Check if this is the current user
+        is_myself = current_user and str(user["_id"]) == str(current_user["_id"])
+        
+        # Check if current user is following this user
+        is_following = False
+        if current_user and not is_myself:
+            is_following = current_user["_id"] in user.get("followers", [])
+        
+        user_responses.append({
+            "id": str(user["_id"]),
+            "email": user["email"],
+            "username": user["username"],
+            "full_name": user["full_name"],
+            "bio": user.get("bio", ""),
+            "profile_picture": profile_picture,
+            "followers_count": len(user.get("followers", [])),
+            "following_count": len(user.get("following", [])),
+            "posts_count": await db.posts.count_documents({"user_id": user["_id"]}),
+            "is_verified": user.get("is_verified", False),
+            "created_at": user["created_at"],
+            "is_following": is_following,
+            "is_myself": is_myself
+        })
+    
+    return user_responses
+
 # Mount static files for uploaded images
 uploads_dir = Path("uploads")
 uploads_dir.mkdir(exist_ok=True)  # Create uploads directory if it doesn't exist
@@ -64,6 +189,8 @@ async def root():
         "version": settings.VERSION,
         "docs": "/docs"
     }
+
+
 
 @app.get("/health")
 async def health_check():

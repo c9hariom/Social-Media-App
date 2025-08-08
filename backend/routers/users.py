@@ -20,43 +20,119 @@ UPLOADS_DIR = Path("uploads")
 PROFILE_IMAGES_DIR = UPLOADS_DIR / "profile_images"
 PROFILE_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
-@router.get("/", response_model=List[UserResponse])
-async def get_users(
+@router.get("/search", response_model=List[UserResponse])
+async def search_users(
+    search: str = Query(..., min_length=1),
     skip: int = Query(0, ge=0),
-    limit: int = Query(10, ge=1, le=100),
-    search: Optional[str] = Query(None),
-    current_user: dict = Depends(get_current_user)
+    limit: int = Query(20, ge=1, le=100),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
 ):
-    """Get all users with pagination and search."""
+    """Search users by username, full name, or email with pagination."""
+    print(f"Backend: search_users called with search='{search}', skip={skip}, limit={limit}")
+    print(f"Backend: current_user: {current_user}")
     db = get_database()
     
-    # Build query
-    query = {}
-    if search:
-        query["$or"] = [
+    # First, let's check if there are any users at all
+    total_users = await db.users.count_documents({})
+    print(f"Backend: Total users in database: {total_users}")
+    
+    # Simple search query - search in username, full_name, and email
+    query = {
+        "$or": [
             {"username": {"$regex": search, "$options": "i"}},
             {"full_name": {"$regex": search, "$options": "i"}},
             {"email": {"$regex": search, "$options": "i"}}
         ]
+    }
     
-    # Get users
-    cursor = db.users.find(query).skip(skip).limit(limit)
-    users = await cursor.to_list(length=limit)
+    # Exclude current user after the search if authenticated
+    all_matches = await db.users.find(query).to_list(length=100)
+    if current_user:
+        users = [user for user in all_matches if user["_id"] != current_user["_id"]]
+    else:
+        users = all_matches
+    
+    # Apply pagination
+    start_index = skip
+    end_index = skip + limit
+    users = users[start_index:end_index]
+    
+    print(f"Backend: search_users found {len(users)} users")
+    
+    # Debug: Print the first few users found
+    for i, user in enumerate(users[:3]):
+        print(f"Backend: User {i+1}: {user.get('username')} - {user.get('full_name')}")
     
     # Convert to response models
     user_responses = []
     for user in users:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Check if current user is following this user
+        is_following = False
+        if current_user and current_user["_id"] in user.get("followers", []):
+            is_following = True
+        
         user_responses.append(UserResponse(
             id=str(user["_id"]),
             email=user["email"],
             username=user["username"],
             full_name=user["full_name"],
             bio=user.get("bio", ""),
-            profile_picture=user.get("profile_picture", ""),
+            profile_picture=profile_picture,
             followers_count=len(user.get("followers", [])),
             following_count=len(user.get("following", [])),
             is_verified=user.get("is_verified", False),
-            created_at=user["created_at"]
+            created_at=user["created_at"],
+            is_following=is_following
+        ))
+    
+    print(f"Backend: search_users returning {len(user_responses)} users")
+    return user_responses
+
+@router.get("/", response_model=List[UserResponse])
+async def get_users(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10, ge=1, le=100),
+    current_user: dict = Depends(get_current_user)
+):
+    """Get all users with pagination."""
+    db = get_database()
+    
+    # Get users
+    cursor = db.users.find({}).skip(skip).limit(limit)
+    users = await cursor.to_list(length=limit)
+    
+    # Convert to response models
+    user_responses = []
+    for user in users:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Check if current user is following this user
+        is_following = False
+        if current_user and current_user["_id"] in user.get("followers", []):
+            is_following = True
+        
+        user_responses.append(UserResponse(
+            id=str(user["_id"]),
+            email=user["email"],
+            username=user["username"],
+            full_name=user["full_name"],
+            bio=user.get("bio", ""),
+            profile_picture=profile_picture,
+            followers_count=len(user.get("followers", [])),
+            following_count=len(user.get("following", [])),
+            is_verified=user.get("is_verified", False),
+            created_at=user["created_at"],
+            is_following=is_following
         ))
     
     return user_responses
@@ -104,6 +180,16 @@ async def update_profile(
     """Update current user's profile."""
     db = get_database()
     
+    # Ensure we have a valid ObjectId
+    user_id = current_user["_id"]
+    if isinstance(user_id, str):
+        user_id = ObjectId(user_id)
+    elif not isinstance(user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
     # Build update data
     update_data = {}
     if user_update.full_name is not None:
@@ -127,7 +213,7 @@ async def update_profile(
     
     # Update user
     result = await db.users.update_one(
-        {"_id": current_user["_id"]},
+        {"_id": user_id},
         {"$set": update_data}
     )
     
@@ -138,7 +224,7 @@ async def update_profile(
         )
     
     # Get updated user
-    updated_user = await db.users.find_one({"_id": current_user["_id"]})
+    updated_user = await db.users.find_one({"_id": user_id})
     
     if not updated_user:
         raise HTTPException(
@@ -146,21 +232,39 @@ async def update_profile(
             detail="User not found"
         )
     
+    # Convert relative profile picture URL to absolute URL (like posts do)
+    profile_picture = updated_user.get("profile_picture", "")
+    if profile_picture and not profile_picture.startswith('http'):
+        base_url = "http://localhost:8000"
+        profile_picture = f"{base_url}{profile_picture}"
+    
+    # Convert datetime to ISO format string
+    created_at = updated_user.get("created_at")
+    if isinstance(created_at, datetime):
+        created_at = created_at.isoformat()
+    
+    # Convert birth_date to string if it's a datetime
+    birth_date = updated_user.get("birth_date", "")
+    if isinstance(birth_date, datetime):
+        birth_date = birth_date.isoformat()
+    elif birth_date is None:
+        birth_date = ""
+    
     return UserResponse(
         id=str(updated_user["_id"]),
         email=updated_user["email"],
         username=updated_user["username"],
         full_name=updated_user["full_name"],
         bio=updated_user.get("bio", ""),
-        profile_picture=updated_user.get("profile_picture", ""),
+        profile_picture=profile_picture,
         location=updated_user.get("location", ""),
         website=updated_user.get("website", ""),
-        birth_date=updated_user.get("birth_date", ""),
+        birth_date=birth_date,
         followers_count=len(updated_user.get("followers", [])),
         following_count=len(updated_user.get("following", [])),
         posts_count=await db.posts.count_documents({"user_id": updated_user["_id"]}),
         is_verified=updated_user.get("is_verified", False),
-        created_at=updated_user["created_at"]
+        created_at=created_at
     )
 
 @router.post("/follow/{user_id}")
@@ -169,7 +273,17 @@ async def follow_user(
     current_user: dict = Depends(get_current_user)
 ):
     """Follow a user."""
-    if user_id == str(current_user["_id"]):
+    # Ensure we have a valid ObjectId for current user
+    current_user_id = current_user["_id"]
+    if isinstance(current_user_id, str):
+        current_user_id = ObjectId(current_user_id)
+    elif not isinstance(current_user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    if user_id == str(current_user_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot follow yourself"
@@ -178,7 +292,8 @@ async def follow_user(
     db = get_database()
     
     try:
-        target_user = await db.users.find_one({"_id": ObjectId(user_id)})
+        target_user_id = ObjectId(user_id)
+        target_user = await db.users.find_one({"_id": target_user_id})
     except:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -192,7 +307,7 @@ async def follow_user(
         )
     
     # Check if already following
-    if ObjectId(user_id) in current_user.get("following", []):
+    if target_user_id in current_user.get("following", []):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Already following this user"
@@ -200,25 +315,35 @@ async def follow_user(
     
     # Add to following
     await db.users.update_one(
-        {"_id": current_user["_id"]},
-        {"$addToSet": {"following": ObjectId(user_id)}}
+        {"_id": current_user_id},
+        {"$addToSet": {"following": target_user_id}}
     )
     
     # Add to target user's followers
     await db.users.update_one(
-        {"_id": ObjectId(user_id)},
-        {"$addToSet": {"followers": current_user["_id"]}}
+        {"_id": target_user_id},
+        {"$addToSet": {"followers": current_user_id}}
     )
     
     return {"message": "Successfully followed user"}
 
-@router.delete("/unfollow/{user_id}")
+@router.delete("/follow/{user_id}")
 async def unfollow_user(
     user_id: str,
     current_user: dict = Depends(get_current_user)
 ):
     """Unfollow a user."""
-    if user_id == str(current_user["_id"]):
+    # Ensure we have a valid ObjectId for current user
+    current_user_id = current_user["_id"]
+    if isinstance(current_user_id, str):
+        current_user_id = ObjectId(current_user_id)
+    elif not isinstance(current_user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    if user_id == str(current_user_id):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot unfollow yourself"
@@ -227,7 +352,8 @@ async def unfollow_user(
     db = get_database()
     
     try:
-        target_user = await db.users.find_one({"_id": ObjectId(user_id)})
+        target_user_id = ObjectId(user_id)
+        target_user = await db.users.find_one({"_id": target_user_id})
     except:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -241,7 +367,7 @@ async def unfollow_user(
         )
     
     # Check if not following
-    if ObjectId(user_id) not in current_user.get("following", []):
+    if target_user_id not in current_user.get("following", []):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Not following this user"
@@ -249,14 +375,14 @@ async def unfollow_user(
     
     # Remove from following
     await db.users.update_one(
-        {"_id": current_user["_id"]},
-        {"$pull": {"following": ObjectId(user_id)}}
+        {"_id": current_user_id},
+        {"$pull": {"following": target_user_id}}
     )
     
     # Remove from target user's followers
     await db.users.update_one(
-        {"_id": ObjectId(user_id)},
-        {"$pull": {"followers": current_user["_id"]}}
+        {"_id": target_user_id},
+        {"$pull": {"followers": current_user_id}}
     )
     
     return {"message": "Successfully unfollowed user"}
@@ -270,8 +396,24 @@ async def get_followers(
     """Get current user's followers."""
     db = get_database()
     
+    # Ensure we have a valid ObjectId
+    user_id = current_user["_id"]
+    if isinstance(user_id, str):
+        user_id = ObjectId(user_id)
+    elif not isinstance(user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
     # Get user with followers
-    user = await db.users.find_one({"_id": current_user["_id"]})
+    user = await db.users.find_one({"_id": user_id})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
     follower_ids = user.get("followers", [])
     
     # Get follower details
@@ -280,17 +422,28 @@ async def get_followers(
     # Convert to response models
     follower_responses = []
     for follower in followers:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = follower.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Convert datetime to ISO format string
+        created_at = follower.get("created_at")
+        if isinstance(created_at, datetime):
+            created_at = created_at.isoformat()
+        
         follower_responses.append(UserResponse(
             id=str(follower["_id"]),
             email=follower["email"],
             username=follower["username"],
             full_name=follower["full_name"],
             bio=follower.get("bio", ""),
-            profile_picture=follower.get("profile_picture", ""),
+            profile_picture=profile_picture,
             followers_count=len(follower.get("followers", [])),
             following_count=len(follower.get("following", [])),
             is_verified=follower.get("is_verified", False),
-            created_at=follower["created_at"]
+            created_at=created_at
         ))
     
     return follower_responses
@@ -304,8 +457,24 @@ async def get_following(
     """Get users that current user is following."""
     db = get_database()
     
+    # Ensure we have a valid ObjectId
+    user_id = current_user["_id"]
+    if isinstance(user_id, str):
+        user_id = ObjectId(user_id)
+    elif not isinstance(user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
     # Get user with following
-    user = await db.users.find_one({"_id": current_user["_id"]})
+    user = await db.users.find_one({"_id": user_id})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
     following_ids = user.get("following", [])
     
     # Get following details
@@ -314,20 +483,97 @@ async def get_following(
     # Convert to response models
     following_responses = []
     for followed_user in following:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = followed_user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Convert datetime to ISO format string
+        created_at = followed_user.get("created_at")
+        if isinstance(created_at, datetime):
+            created_at = created_at.isoformat()
+        
         following_responses.append(UserResponse(
             id=str(followed_user["_id"]),
             email=followed_user["email"],
             username=followed_user["username"],
             full_name=followed_user["full_name"],
             bio=followed_user.get("bio", ""),
-            profile_picture=followed_user.get("profile_picture", ""),
+            profile_picture=profile_picture,
             followers_count=len(followed_user.get("followers", [])),
             following_count=len(followed_user.get("following", [])),
             is_verified=followed_user.get("is_verified", False),
-            created_at=followed_user["created_at"]
+            created_at=created_at
         ))
     
     return following_responses
+
+@router.get("/suggestions", response_model=List[UserResponse])
+async def get_suggestions(
+    current_user: dict = Depends(get_current_user),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100)
+):
+    """Get suggested users (users not followed by current user)."""
+    db = get_database()
+    
+    # Ensure we have a valid ObjectId
+    user_id = current_user["_id"]
+    if isinstance(user_id, str):
+        user_id = ObjectId(user_id)
+    elif not isinstance(user_id, ObjectId):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user ID format"
+        )
+    
+    # Get user with following
+    user = await db.users.find_one({"_id": user_id})
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    following_ids = user.get("following", [])
+    
+    # Add current user to exclude list
+    exclude_ids = following_ids + [user_id]
+    
+    # Get suggested users (not followed and not self)
+    suggested_users = await db.users.find(
+        {"_id": {"$nin": exclude_ids}}
+    ).skip(skip).limit(limit).to_list(length=limit)
+    
+    # Convert to response models
+    suggestion_responses = []
+    for suggested_user in suggested_users:
+        # Convert relative profile picture URL to absolute URL
+        profile_picture = suggested_user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Convert datetime to ISO format string
+        created_at = suggested_user.get("created_at")
+        if isinstance(created_at, datetime):
+            created_at = created_at.isoformat()
+        
+        suggestion_responses.append(UserResponse(
+            id=str(suggested_user["_id"]),
+            email=suggested_user["email"],
+            username=suggested_user["username"],
+            full_name=suggested_user["full_name"],
+            bio=suggested_user.get("bio", ""),
+            profile_picture=profile_picture,
+            followers_count=len(suggested_user.get("followers", [])),
+            following_count=len(suggested_user.get("following", [])),
+            is_verified=suggested_user.get("is_verified", False),
+            created_at=created_at
+        ))
+    
+    return suggestion_responses
 
 @router.get("/profile")
 async def get_current_user_profile(
@@ -336,30 +582,71 @@ async def get_current_user_profile(
     """Get current user's profile."""
     db = get_database()
     
-    user = await db.users.find_one({"_id": current_user["_id"]})
-    if not user:
+    try:
+        # Ensure we have a valid ObjectId
+        user_id = current_user["_id"]
+        if isinstance(user_id, str):
+            user_id = ObjectId(user_id)
+        elif not isinstance(user_id, ObjectId):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid user ID format"
+            )
+        
+        user = await db.users.find_one({"_id": user_id})
+        
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        # Convert relative profile picture URL to absolute URL (like posts do)
+        profile_picture = user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Count posts
+        posts_count = await db.posts.count_documents({"user_id": user["_id"]})
+        
+        # Convert datetime to ISO format string
+        created_at = user.get("created_at")
+        if isinstance(created_at, datetime):
+            created_at = created_at.isoformat()
+        
+        # Convert birth_date to string if it's a datetime
+        birth_date = user.get("birth_date", "")
+        if isinstance(birth_date, datetime):
+            birth_date = birth_date.isoformat()
+        elif birth_date is None:
+            birth_date = ""
+        
+        response_data = {
+            "id": str(user["_id"]),
+            "username": user["username"],
+            "email": user["email"],
+            "full_name": user["full_name"],
+            "bio": user.get("bio", ""),
+            "profile_picture": profile_picture,
+            "location": user.get("location", ""),
+            "website": user.get("website", ""),
+            "birth_date": birth_date,
+            "is_private": user.get("is_private", False),
+            "is_verified": user.get("is_verified", False),
+            "followers_count": len(user.get("followers", [])),
+            "following_count": len(user.get("following", [])),
+            "posts_count": posts_count,
+            "created_at": created_at
+        }
+        
+        return response_data
+        
+    except Exception as e:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Internal server error: {str(e)}"
         )
-    
-    return {
-        "id": str(user["_id"]),
-        "username": user["username"],
-        "email": user["email"],
-        "full_name": user["full_name"],
-        "bio": user.get("bio", ""),
-        "profile_picture": user.get("profile_picture", ""),
-        "location": user.get("location", ""),
-        "website": user.get("website", ""),
-        "birth_date": user.get("birth_date", ""),
-        "is_private": user.get("is_private", False),
-        "is_verified": user.get("is_verified", False),
-        "followers_count": len(user.get("followers", [])),
-        "following_count": len(user.get("following", [])),
-        "posts_count": await db.posts.count_documents({"user_id": user["_id"]}),
-        "created_at": user["created_at"]
-    }
 
 @router.get("/username/{username}")
 async def get_user_by_username(
@@ -376,10 +663,32 @@ async def get_user_by_username(
             detail="User not found"
         )
     
+    # Convert relative profile picture URL to absolute URL
+    profile_picture = user.get("profile_picture", "")
+    if profile_picture and not profile_picture.startswith('http'):
+        base_url = "http://localhost:8000"
+        profile_picture = f"{base_url}{profile_picture}"
+    
     # Check if current user is following this user
     is_following = False
     if current_user:
-        is_following = current_user["_id"] in user.get("following", [])
+        # Ensure we have a valid ObjectId for comparison
+        current_user_id = current_user["_id"]
+        if isinstance(current_user_id, str):
+            current_user_id = ObjectId(current_user_id)
+        is_following = current_user_id in user.get("following", [])
+    
+    # Convert datetime to ISO format string
+    created_at = user.get("created_at")
+    if isinstance(created_at, datetime):
+        created_at = created_at.isoformat()
+    
+    # Convert birth_date to string if it's a datetime
+    birth_date = user.get("birth_date", "")
+    if isinstance(birth_date, datetime):
+        birth_date = birth_date.isoformat()
+    elif birth_date is None:
+        birth_date = ""
     
     return {
         "id": str(user["_id"]),
@@ -387,17 +696,17 @@ async def get_user_by_username(
         "email": user["email"],
         "full_name": user["full_name"],
         "bio": user.get("bio", ""),
-        "profile_picture": user.get("profile_picture", ""),
+        "profile_picture": profile_picture,
         "location": user.get("location", ""),
         "website": user.get("website", ""),
-        "birth_date": user.get("birth_date", ""),
+        "birth_date": birth_date,
         "is_private": user.get("is_private", False),
         "is_verified": user.get("is_verified", False),
         "followers_count": len(user.get("followers", [])),
         "following_count": len(user.get("following", [])),
         "posts_count": await db.posts.count_documents({"user_id": user["_id"]}),
         "is_following": is_following,
-        "created_at": user["created_at"]
+        "created_at": created_at
     }
 
 @router.post("/upload-profile-image")
@@ -482,10 +791,10 @@ async def upload_profile_image(
             # Return URLs for different sizes
             file_url = f"/uploads/profile_images/{unique_filename}"
             return {
-                "url": file_url,
-                "large_url": f"/uploads/profile_images/large/{unique_filename}",
-                "medium_url": f"/uploads/profile_images/medium/{unique_filename}",
-                "small_url": f"/uploads/profile_images/small/{unique_filename}",
+                "url": f"http://localhost:8000{file_url}",
+                "large_url": f"http://localhost:8000/uploads/profile_images/large/{unique_filename}",
+                "medium_url": f"http://localhost:8000/uploads/profile_images/medium/{unique_filename}",
+                "small_url": f"http://localhost:8000/uploads/profile_images/small/{unique_filename}",
                 "filename": unique_filename
             }
             
@@ -493,7 +802,7 @@ async def upload_profile_image(
             # If PIL is not available, just save the original
             file_url = f"/uploads/profile_images/{unique_filename}"
             return {
-                "url": file_url,
+                "url": f"http://localhost:8000{file_url}",
                 "filename": unique_filename
             }
         
@@ -503,3 +812,72 @@ async def upload_profile_image(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to upload profile image: {str(e)}"
         )
+
+@router.get("/debug/users")
+async def debug_users(
+    current_user: dict = Depends(get_current_user)
+):
+    """Debug endpoint to check users in database."""
+    db = get_database()
+    
+    # Get all users
+    all_users = await db.users.find({}).to_list(length=100)
+    
+    # Get current user
+    current_user_data = await db.users.find_one({"_id": current_user["_id"]})
+    
+    return {
+        "total_users": len(all_users),
+        "current_user_id": str(current_user["_id"]),
+        "current_user_username": current_user_data.get("username") if current_user_data else None,
+        "sample_users": [
+            {
+                "id": str(user["_id"]),
+                "username": user.get("username"),
+                "full_name": user.get("full_name"),
+                "email": user.get("email")
+            }
+            for user in all_users[:5]  # Show first 5 users
+        ]
+    }
+
+@router.get("/test-search")
+async def test_search(search: str = Query(..., min_length=1)):
+    """Test search endpoint without authentication."""
+    db = get_database()
+    
+    print(f"Test search called with: {search}")
+    
+    # Simple search query
+    query = {
+        "$or": [
+            {"username": {"$regex": search, "$options": "i"}},
+            {"full_name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}}
+        ]
+    }
+    
+    print(f"Test search query: {query}")
+    
+    # Get total count first
+    total_count = await db.users.count_documents({})
+    print(f"Total users in database: {total_count}")
+    
+    users = await db.users.find(query).limit(10).to_list(length=10)
+    
+    print(f"Found {len(users)} users matching search")
+    
+    return {
+        "search_term": search,
+        "total_found": len(users),
+        "total_users_in_db": total_count,
+        "users": [
+            {
+                "id": str(user["_id"]),
+                "username": user.get("username"),
+                "full_name": user.get("full_name"),
+                "email": user.get("email")
+            }
+            for user in users
+        ]
+    }

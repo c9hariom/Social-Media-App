@@ -4,7 +4,6 @@ import { Edit, Camera, Settings, LogOut, User, Mail, MapPin, Globe, Calendar, Sa
 import { useAuthStore } from '../../store/auth';
 import { apiService } from '../../services/api';
 import { toast } from 'react-hot-toast';
-import ProfileImage from '../common/ProfileImage';
 import ImageCropper from '../common/ImageCropper';
 
 interface ProfileForm {
@@ -41,8 +40,23 @@ const Profile: React.FC = () => {
         website: user.website || '',
         birth_date: user.birth_date || '',
       });
+      console.log('Profile: user?.profile_picture =', user?.profile_picture);
     }
   }, [user]);
+
+  // Refresh user data when component mounts
+  useEffect(() => {
+    const refreshUserData = async () => {
+      try {
+        const userProfile = await apiService.getProfile();
+        updateUser(userProfile);
+      } catch (error) {
+        console.error('Failed to refresh user data:', error);
+      }
+    };
+
+    refreshUserData();
+  }, [updateUser]);
 
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -73,27 +87,30 @@ const Profile: React.FC = () => {
     setIsUploading(true);
     try {
       console.log('Starting profile photo upload...');
-          const formData = new FormData();
+      const formData = new FormData();
       formData.append('file', croppedBlob, 'profile.jpg');
           
       console.log('Uploading to API...');
-          const result = await apiService.uploadProfileImage(formData);
+      const result = await apiService.uploadProfileImage(formData);
       console.log('Upload result:', result);
+      console.log('Upload result URL:', result.url);
           
-          // Update user profile picture
+      // Update user profile picture
       console.log('Updating profile with new picture URL:', result.url);
-          await apiService.updateProfile({ profile_picture: result.url });
+      const updatedProfile = await apiService.updateProfile({ profile_picture: result.url });
+      console.log('Updated profile response:', updatedProfile);
           
-          // Update local user state
-          if (user) {
+      // Update local user state
+      if (user) {
         const updatedUser = { ...user, profile_picture: result.url };
-        console.log('Updating local user state:', updatedUser);
+        console.log('Updating local user state with profile picture:', result.url);
+        console.log('Updated user object:', updatedUser);
         updateUser(updatedUser);
-          }
+      }
           
-          toast.success('Profile picture updated successfully!');
-          setShowImageCropper(false);
-          setSelectedImage(null);
+      toast.success('Profile picture updated successfully!');
+      setShowImageCropper(false);
+      setSelectedImage(null);
     } catch (error: any) {
       console.error('Profile photo upload error:', error);
       toast.error(`Failed to upload profile picture: ${error.message || 'Unknown error'}`);
@@ -138,27 +155,21 @@ const Profile: React.FC = () => {
     <div className="bg-white rounded-xl shadow-lg">
       {/* Header */}
       <div className="p-6 border-b border-gray-200">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold text-gray-900">Profile</h2>
-          <div className="flex space-x-2">
-            {!isEditing && (
-              <button
-                onClick={() => setIsEditing(true)}
-                className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                <Edit className="w-4 h-4" />
-                <span>Edit</span>
-              </button>
-            )}
-            <button
-              onClick={handleLogout}
-              className="flex items-center space-x-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Logout</span>
-            </button>
+                  <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-bold text-gray-900">Profile</h2>
+            <div className="flex space-x-2">
+              {!isEditing && (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  <Edit className="w-4 h-4" />
+                  <span>Edit</span>
+                </button>
+              )}
+
+            </div>
           </div>
-        </div>
       </div>
 
       <div className="p-4 lg:p-6">
@@ -170,11 +181,10 @@ const Profile: React.FC = () => {
               {/* Profile Picture */}
               <div className="flex justify-center lg:justify-start">
               <div className="relative">
-                <ProfileImage
-                  src={user?.profile_picture || ''}
+                <img
+                  src={user?.profile_picture || 'https://via.placeholder.com/128'}
                   alt={user?.full_name || 'Profile'}
-                  size="large"
-                    className="border-4 border-gray-200 shadow-lg"
+                  className="w-32 h-32 rounded-full object-cover border-4 border-gray-200 shadow-lg"
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
@@ -218,6 +228,7 @@ const Profile: React.FC = () => {
                     <span className="text-gray-600 ml-1">following</span>
                   </div>
                 </div>
+
 
                 {/* Bio */}
                 <div className="mb-4">

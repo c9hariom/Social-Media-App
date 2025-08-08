@@ -17,6 +17,7 @@ export interface User {
   created_at: string;
   is_following?: boolean;
   is_followed_by?: boolean;
+  is_myself?: boolean;
 }
 
 export interface MediaEmbed {
@@ -89,6 +90,7 @@ export interface AuthResponse {
     email: string;
     full_name: string;
     profile_picture?: string;
+    is_verified?: boolean;
   };
 }
 

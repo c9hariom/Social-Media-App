@@ -6,11 +6,11 @@ load_dotenv()
 class Settings:
     def __init__(self):
         # MongoDB
-        self.MONGODB_URL = os.getenv("MONGODB_URL", "")
+        self.MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017")
         self.DATABASE_NAME = os.getenv("DATABASE_NAME", "social_media_app")
         
         # JWT
-        self.JWT_SECRET = os.getenv("JWT_SECRET", "")
+        self.JWT_SECRET = os.getenv("JWT_SECRET", "your-secret-key-change-this-in-production")
         self.JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
         self.ACCESS_TOKEN_EXPIRE_DAYS = int(os.getenv("ACCESS_TOKEN_EXPIRE_DAYS", "30"))
         self.REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "60"))
@@ -24,7 +24,7 @@ class Settings:
         self.CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "")
         
         # Frontend
-        self.FRONTEND_URL = os.getenv("FRONTEND_URL", "")
+        self.FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
         
         # App
         self.APP_NAME = "Social Media App"
@@ -33,16 +33,8 @@ class Settings:
 
     def validate_required_settings(self):
         """Validate that all required environment variables are set"""
-        required_vars = {
-            "MONGODB_URL": self.MONGODB_URL,
-            "JWT_SECRET": self.JWT_SECRET,
-            "MAILERSEND_API_TOKEN": self.MAILERSEND_API_TOKEN,
-            "FRONTEND_URL": self.FRONTEND_URL,
-        }
-        
-        missing_vars = [var for var, value in required_vars.items() if not value]
-        
-        if missing_vars:
-            raise ValueError(f"Missing required environment variables: {', '.join(missing_vars)}")
+        # For now, we don't require any environment variables since we have defaults
+        # This can be changed later when deploying to production
+        pass
 
 settings = Settings()

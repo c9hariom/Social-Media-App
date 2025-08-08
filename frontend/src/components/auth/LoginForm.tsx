@@ -28,28 +28,63 @@ const LoginForm: React.FC = () => {
     setIsLoading(true);
     try {
       const response = await apiService.login(data);
+      console.log('Login response:', response);
+      console.log('Login response user:', response.user);
       
-      // Create a complete user object with default values
-      const completeUser = {
-        id: response.user.id,
-        username: response.user.username,
-        email: response.user.email,
-        full_name: response.user.full_name,
-        profile_picture: response.user.profile_picture,
-        bio: '',
-        cover_picture: '',
-        location: '',
-        website: '',
-        birth_date: '',
-        is_private: false,
-        is_verified: false,
-        followers_count: 0,
-        following_count: 0,
-        posts_count: 0,
-        created_at: new Date().toISOString(),
-        is_following: false,
-        is_followed_by: false,
-      };
+      // Use the profile picture from login response, fallback to getProfile if needed
+      let completeUser;
+      if (response.user.profile_picture) {
+        // Use login response data with profile picture
+        completeUser = {
+          id: response.user.id,
+          username: response.user.username,
+          email: response.user.email,
+          full_name: response.user.full_name,
+          profile_picture: response.user.profile_picture,
+          bio: '',
+          cover_picture: '',
+          location: '',
+          website: '',
+          birth_date: '',
+          is_private: false,
+          is_verified: response.user.is_verified || false,
+          followers_count: 0,
+          following_count: 0,
+          posts_count: 0,
+          created_at: new Date().toISOString(),
+          is_following: false,
+          is_followed_by: false,
+        };
+      } else {
+        // Fallback to getProfile if no profile picture in login response
+        try {
+          const userProfile = await apiService.getProfile();
+          completeUser = userProfile;
+        } catch (profileError) {
+          console.warn('Failed to fetch user profile, using login response:', profileError);
+          // Fallback to login response data without profile picture
+          completeUser = {
+            id: response.user.id,
+            username: response.user.username,
+            email: response.user.email,
+            full_name: response.user.full_name,
+            profile_picture: '',
+            bio: '',
+            cover_picture: '',
+            location: '',
+            website: '',
+            birth_date: '',
+            is_private: false,
+            is_verified: response.user.is_verified || false,
+            followers_count: 0,
+            following_count: 0,
+            posts_count: 0,
+            created_at: new Date().toISOString(),
+            is_following: false,
+            is_followed_by: false,
+          };
+        }
+      }
       
       // Store user data in localStorage (tokens are now in cookies)
       localStorage.setItem('user', JSON.stringify(completeUser));

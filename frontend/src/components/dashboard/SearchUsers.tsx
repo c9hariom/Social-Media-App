@@ -1,73 +1,94 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { Search, UserPlus, UserCheck, User } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { useNavigate } from 'react-router-dom';
 import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
-
-interface User {
-  id: string;
-  username: string;
-  full_name: string;
-  profile_picture?: string;
-  bio?: string;
-  followers_count: number;
-  following_count: number;
-  is_verified: boolean;
-}
+import { User as UserType } from '../../types';
 
 const SearchUsers: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<UserType[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const [currentPage, setCurrentPage] = useState(0);
   const { user } = useAuthStore();
+  const navigate = useNavigate();
 
-  const searchUsers = async (query: string) => {
+  const searchUsers = async (query: string, page: number = 0, append: boolean = false) => {
     if (!query.trim()) {
       setUsers([]);
+      setHasMore(true);
+      setCurrentPage(0);
       return;
     }
 
-    setIsLoading(true);
+    if (page === 0) {
+      setIsLoading(true);
+    } else {
+      setIsLoadingMore(true);
+    }
+
     try {
-      const users = await apiService.searchUsers(query);
-      setUsers(users);
+      console.log('SearchUsers: Searching for:', query, 'page:', page);
+      const skip = page * 20;
+      const newUsers = await apiService.searchUsers(query, skip, 20);
+      console.log('SearchUsers: Found users:', newUsers);
+      
+      if (append) {
+        setUsers(prev => [...prev, ...newUsers]);
+      } else {
+        setUsers(newUsers);
+      }
+      
+      setHasMore(newUsers.length === 20);
+      setCurrentPage(page);
     } catch (error: any) {
+      console.error('SearchUsers: Search error:', error);
       toast.error('Failed to search users');
-      console.error('Search error:', error);
     } finally {
       setIsLoading(false);
+      setIsLoadingMore(false);
     }
   };
 
+  // Reset search when search term changes
   useEffect(() => {
     const debounceTimer = setTimeout(() => {
-      searchUsers(searchTerm);
+      setCurrentPage(0);
+      searchUsers(searchTerm, 0, false);
     }, 300);
 
     return () => clearTimeout(debounceTimer);
   }, [searchTerm]);
 
-  const handleFollow = async (userId: string) => {
+  // Load more users
+  const loadMore = useCallback(() => {
+    if (!isLoadingMore && hasMore && searchTerm.trim()) {
+      searchUsers(searchTerm, currentPage + 1, true);
+    }
+  }, [isLoadingMore, hasMore, searchTerm, currentPage]);
+
+  const handleFollowToggle = async (userId: string, isFollowing: boolean) => {
     try {
-      await apiService.followUser(userId);
-      toast.success('User followed successfully!');
+      if (isFollowing) {
+        await apiService.unfollowUser(userId);
+        toast.success('User unfollowed successfully!');
+      } else {
+        await apiService.followUser(userId);
+        toast.success('User followed successfully!');
+      }
       // Refresh the user list to update follow status
-      searchUsers(searchTerm);
+      searchUsers(searchTerm, currentPage, false);
     } catch (error: any) {
-      toast.error(error.response?.data?.detail || 'Failed to follow user');
+      toast.error(error.response?.data?.detail || 'Failed to follow/unfollow user');
     }
   };
 
-  const handleUnfollow = async (userId: string) => {
-    try {
-      await apiService.unfollowUser(userId);
-      toast.success('User unfollowed successfully!');
-      // Refresh the user list to update follow status
-      searchUsers(searchTerm);
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || 'Failed to unfollow user');
-    }
+  const handleProfileClick = (username: string) => {
+    navigate(`/profile/${username}`);
   };
 
   return (
@@ -110,7 +131,8 @@ const SearchUsers: React.FC = () => {
               <img
                 src={userItem.profile_picture || 'https://via.placeholder.com/40'}
                 alt={userItem.full_name}
-                className="w-10 h-10 rounded-full"
+                className="w-10 h-10 rounded-full object-cover cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => handleProfileClick(userItem.username)}
               />
               
               <div className="flex-1 min-w-0">
@@ -130,19 +152,62 @@ const SearchUsers: React.FC = () => {
                 {userItem.bio && (
                   <p className="text-xs text-gray-500 truncate">{userItem.bio}</p>
                 )}
+                <div className="flex items-center space-x-4 text-xs text-gray-500 mt-1">
+                  <span>{userItem.posts_count || 0} posts</span>
+                  <span>{userItem.followers_count} followers</span>
+                  <span>{userItem.following_count} following</span>
+                </div>
               </div>
 
-              {user && user.id !== userItem.id && (
+              {user && user.id !== userItem.id && !userItem.is_myself && (
                 <button
-                  onClick={() => handleFollow(userItem.id)}
-                  className="flex items-center space-x-1 px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+                  onClick={() => handleFollowToggle(userItem.id, userItem.is_following || false)}
+                  className={`flex items-center space-x-1 px-3 py-1 rounded-lg transition-colors text-sm ${
+                    userItem.is_following
+                      ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
+                  }`}
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Follow</span>
+                  {userItem.is_following ? (
+                    <>
+                      <UserCheck className="w-4 h-4" />
+                      <span>Following</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-4 h-4" />
+                      <span>Follow</span>
+                    </>
+                  )}
                 </button>
+              )}
+
+              {userItem.is_myself && (
+                <span className="px-3 py-1 bg-green-100 text-green-700 rounded-lg text-sm font-medium">
+                  Myself
+                </span>
               )}
             </motion.div>
           ))}
+          
+          {/* Load More Button */}
+          {hasMore && !isLoadingMore && (
+            <div className="flex justify-center pt-4">
+              <button
+                onClick={loadMore}
+                className="px-4 py-2 text-sm text-blue-600 hover:text-blue-700 font-medium"
+              >
+                Load More
+              </button>
+            </div>
+          )}
+          
+          {/* Loading More Indicator */}
+          {isLoadingMore && (
+            <div className="flex justify-center py-4">
+              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+            </div>
+          )}
         </div>
       )}
 
