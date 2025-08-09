@@ -14,21 +14,44 @@ const MobileSuggestionsView: React.FC = () => {
   const navigate = useNavigate();
   const [suggestions, setSuggestions] = useState<SuggestedUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [followingUsers, setFollowingUsers] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
 
   useEffect(() => {
-    loadSuggestions();
+    loadSuggestions(true);
   }, []);
 
-  const loadSuggestions = async () => {
+  const loadSuggestions = async (isInitial = false) => {
     try {
-      const suggestions = await apiService.getSuggestions(0, 20);
-      setSuggestions(suggestions || []);
+      if (isInitial) {
+        setLoading(true);
+        setPage(0);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const currentPage = isInitial ? 1 : page + 1;
+      const newSuggestions = await apiService.getSuggestions(currentPage, 20);
+      
+      if (newSuggestions && newSuggestions.length > 0) {
+        if (isInitial) {
+          setSuggestions(newSuggestions);
+        } else {
+          setSuggestions(prev => [...prev, ...newSuggestions]);
+        }
+        setPage(currentPage + 1);
+        setHasMore(newSuggestions.length === 20);
+      } else {
+        setHasMore(false);
+      }
     } catch (error) {
       console.error('Failed to load suggestions:', error);
       toast.error('Failed to load suggestions');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
@@ -84,61 +107,105 @@ const MobileSuggestionsView: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-gray-50">
       {/* Header */}
-      <div className="bg-white border-b border-gray-200 p-4 sticky top-0 z-10">
+      <div className="bg-white border-b border-gray-200 p-4">
         <h1 className="text-xl font-bold text-gray-900">Suggested for you</h1>
         <p className="text-sm text-gray-500 mt-1">People you might know</p>
       </div>
 
-      {/* Suggestions List */}
-      <div className="flex-1 overflow-y-auto bg-white">
-        {suggestions.map((user) => (
-          <div key={user.id} className="flex items-center justify-between p-4 border-b border-gray-100">
-            <div className="flex items-center space-x-3 flex-1">
+      {/* Suggestions Grid */}
+      <div className="flex-1 overflow-y-auto p-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          {suggestions.map((user) => (
+            <div key={user.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 flex flex-col items-center space-y-3">
+              {/* Profile Picture */}
               <div onClick={() => handleProfileClick(user.username)} className="cursor-pointer">
-                <ProfileImage
-                  src={user.profile_picture}
-                  alt={user.full_name}
-                  size="md"
-                />
+                <div className="relative">
+                  <ProfileImage
+                    src={user.profile_picture}
+                    alt={user.full_name}
+                    size="lg"
+                  />
+                  {user.is_verified && (
+                    <div className="absolute -bottom-1 -right-1 bg-blue-500 rounded-full p-0.5">
+                      <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                      </svg>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
+
+              {/* User Info */}
+              <div className="text-center space-y-1 min-h-[3rem] flex flex-col justify-center">
                 <h3 
-                  className="text-sm font-medium text-gray-900 truncate cursor-pointer hover:text-blue-600 transition-colors"
+                  className="text-sm font-semibold text-gray-900 truncate cursor-pointer hover:text-blue-600 transition-colors max-w-full"
                   onClick={() => handleProfileClick(user.username)}
+                  title={user.full_name}
                 >
                   {user.full_name}
                 </h3>
-                <p className="text-sm text-gray-500 truncate">@{user.username}</p>
+                <p className="text-xs text-gray-500 truncate max-w-full" title={`@${user.username}`}>
+                  @{user.username}
+                </p>
                 {user.mutualFriends && user.mutualFriends > 0 && (
                   <p className="text-xs text-gray-400">
-                    {user.mutualFriends} mutual connection{user.mutualFriends !== 1 ? 's' : ''}
+                    {user.mutualFriends} mutual
                   </p>
                 )}
               </div>
-            </div>
-            
-            <button
-              onClick={() => handleFollow(user.id)}
-              disabled={followingUsers.has(user.id)}
-              className={`ml-3 flex items-center px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                followingUsers.has(user.id)
-                  ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
-              }`}
-            >
-              {followingUsers.has(user.id) ? (
-                <>
+
+              {/* Follow Button */}
+              <button
+                onClick={() => handleFollow(user.id)}
+                disabled={followingUsers.has(user.id)}
+                className={`w-full flex items-center justify-center px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  followingUsers.has(user.id)
+                    ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                }`}
+              >
+                {followingUsers.has(user.id) ? (
                   <span>Following</span>
+                ) : (
+                  <>
+                    <UserPlusIcon className="h-3 w-3 mr-1" />
+                    <span>Follow</span>
+                  </>
+                )}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {/* Load More Button */}
+        {hasMore && (
+          <div className="flex justify-center mt-6">
+            <button
+              onClick={() => loadSuggestions(false)}
+              disabled={loadingMore}
+              className="bg-white border border-gray-200 text-gray-700 px-6 py-3 rounded-lg font-medium hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
+            >
+              {loadingMore ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                  <span>Loading...</span>
                 </>
               ) : (
                 <>
-                  <UserPlusIcon className="h-4 w-4 mr-1" />
-                  <span>Follow</span>
+                  <UserGroupIcon className="h-4 w-4" />
+                  <span>Load More</span>
                 </>
               )}
             </button>
           </div>
-        ))}
+        )}
+
+        {/* End Message */}
+        {!hasMore && suggestions.length > 0 && (
+          <div className="text-center mt-6 text-gray-500 text-sm">
+            <p>You've seen all suggestions</p>
+          </div>
+        )}
       </div>
     </div>
   );

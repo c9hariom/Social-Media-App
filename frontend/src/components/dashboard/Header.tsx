@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Menu, X } from 'lucide-react';
+import { MessageCircle, Menu, X } from 'lucide-react';
 import { User } from '../../types';
 
 interface HeaderProps {
@@ -24,7 +24,7 @@ const Header: React.FC<HeaderProps> = ({
     <motion.header
       initial={{ y: -20, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      className={`${isMobile ? 'lg:hidden' : 'hidden lg:block'} bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40`}
+      className={`${isMobile ? 'lg:hidden fixed top-0 left-0 right-0' : 'hidden lg:block sticky top-0'} bg-white shadow-sm border-b border-gray-200 z-50`}
     >
       <div className={`${isMobile ? '' : 'max-w-6xl mx-auto'} px-4 sm:px-6 lg:px-8`}>
         <div className="flex justify-between items-center h-16">
@@ -48,11 +48,13 @@ const Header: React.FC<HeaderProps> = ({
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
+              onClick={() => navigate('/chat')}
               className="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+              title="Messages"
             >
-              <Bell className="h-6 w-6" />
-              <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
-                3
+              <MessageCircle className="h-6 w-6" />
+              <span className="absolute -top-1 -right-1 bg-blue-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                2
               </span>
             </motion.button>
 

@@ -88,13 +88,14 @@ app.add_middleware(
 )
 
 # Import routers after app creation to avoid circular imports
-from routers import auth, users, posts, stories
+from routers import auth, users, posts, stories, chat
 
 # Include routers
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
 app.include_router(posts.router, prefix="/api")
 app.include_router(stories.router, prefix="/api")
+app.include_router(chat.router, prefix="/api")
 
 @app.get("/test-search")
 async def test_search_endpoint(search: str):

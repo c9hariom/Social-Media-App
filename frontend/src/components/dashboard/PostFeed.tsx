@@ -108,15 +108,35 @@ const PostFeed: React.FC = () => {
 
   const handleLike = async (postId: string) => {
     try {
-      await apiService.likePost(postId);
-      // Update the post in the list
-      setPosts(posts.map(post => 
-        post.id === postId 
-          ? { ...post, is_liked: !post.is_liked, likes_count: post.is_liked ? post.likes_count - 1 : post.likes_count + 1 }
-          : post
-      ));
+      const post = posts.find(p => p.id === postId);
+      if (!post) return;
+
+      if (post.is_liked) {
+        await apiService.unlikePost(postId);
+        // Update local state
+        setPosts(prevPosts => 
+          prevPosts.map(p => 
+            p.id === postId 
+              ? { ...p, is_liked: false, likes_count: p.likes_count - 1 }
+              : p
+          )
+        );
+        toast.success('Post unliked');
+      } else {
+        await apiService.likePost(postId);
+        // Update local state
+        setPosts(prevPosts => 
+          prevPosts.map(p => 
+            p.id === postId 
+              ? { ...p, is_liked: true, likes_count: p.likes_count + 1 }
+              : p
+          )
+        );
+        toast.success('Post liked');
+      }
     } catch (error: any) {
-      toast.error('Failed to like post');
+      console.error('Error toggling like:', error);
+      toast.error('Failed to update like status');
     }
   };
 

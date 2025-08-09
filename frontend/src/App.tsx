@@ -68,6 +68,34 @@ const App: React.FC = () => {
                   }
                 />
                 
+                {/* Suggestions route - Dashboard with suggestions tab */}
+                <Route
+                  path="/suggestions"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="suggestions" />
+                    </PrivateRoute>
+                  }
+                />
+                
+                {/* Chat route - Dashboard with chat tab */}
+                <Route
+                  path="/chat"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="chat" />
+                    </PrivateRoute>
+                  }
+                />
+                <Route
+                  path="/chat/:username"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="chat" />
+                    </PrivateRoute>
+                  }
+                />
+                
                 {/* Public user profiles */}
                 <Route
                   path="/user/:username"

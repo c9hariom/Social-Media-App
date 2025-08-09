@@ -2,19 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { useAuthStore } from '../../store/auth';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import PostFeed from './PostFeed';
 import CreatePost from './CreatePost';
 import Profile from '../profile/Profile';
 import SearchUsers from './SearchUsers';
 import Header from './Header';
-import MobileProfileBar from './MobileProfileBar';
 import Sidebar from './Sidebar';
 import ProfilePanel from './ProfilePanel';
 import MobileBottomNav from '../common/MobileBottomNav';
 import MobileSearchView from './MobileSearchView';
 import MobileSuggestionsView from './MobileSuggestionsView';
+import ChatList from '../chat/ChatList';
 
 interface DashboardProps {
   activeTab?: string;
@@ -26,6 +26,10 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const location = useLocation();
+  
+  // Check if we're on a chat conversation route
+  const isChatConversation = location.pathname.startsWith('/chat/') && location.pathname !== '/chat';
 
   // Update activeTab when the route changes
   useEffect(() => {
@@ -57,7 +61,9 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
       case 'search':
         return <SearchUsers />;
       case 'suggestions':
-        return <ProfilePanel user={user} />;
+        return <MobileSuggestionsView />;
+      case 'chat':
+        return <ChatList />;
       default:
         return <PostFeed />;
     }
@@ -73,28 +79,29 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         return <MobileSearchView />;
       case 'suggestions':
         return <MobileSuggestionsView />;
+      case 'chat':
+        return <ChatList />;
       default:
         return <PostFeed />;
     }
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Mobile Header - Hidden on search and suggestions for full-screen experience */}
-      {activeTab !== 'search' && activeTab !== 'suggestions' && (
-        <Header 
-          user={user}
-          onHomeClick={handleHomeClick}
-          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
-          sidebarOpen={sidebarOpen}
-          isMobile={true}
-        />
+    <div className="min-h-screen bg-gray-50 relative">
+      {/* Mobile Header - Hidden on chat conversations */}
+      {!isChatConversation && (
+        <div className="lg:hidden">
+          <Header 
+            user={user}
+            onHomeClick={handleHomeClick}
+            onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+            sidebarOpen={sidebarOpen}
+            isMobile={true}
+          />
+        </div>
       )}
 
-      {/* Mobile Profile Bar - Hidden on main tabs for clean experience */}
-      {activeTab !== 'home' && activeTab !== 'search' && activeTab !== 'suggestions' && activeTab !== 'profile' && (
-        <MobileProfileBar user={user} />
-      )}
+
 
       {/* Desktop Header */}
       <Header 
@@ -208,11 +215,11 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="min-h-screen pb-20" // Add padding bottom for mobile nav
+          className={`min-h-screen pb-20 ${!isChatConversation ? 'pt-16' : ''}`} // Add padding top for sticky header and bottom for mobile nav
         >
           {activeTab === 'search' || activeTab === 'suggestions' ? (
-            // Full screen mobile views
-            <div className="h-screen">
+            // Full screen mobile views (header always visible now)
+            <div className="min-h-screen">
               {renderMobileContent()}
             </div>
           ) : (
@@ -226,8 +233,20 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         {/* Mobile Bottom Navigation - Always visible on mobile */}
         <div className="lg:hidden">
           <MobileBottomNav
-            activeTab={activeTab as 'home' | 'search' | 'create' | 'suggestions' | 'profile'}
-            onTabChange={(tab) => setActiveTab(tab)}
+            activeTab={activeTab as 'home' | 'search' | 'create' | 'profile'}
+            onTabChange={(tab) => {
+              if (tab === 'home') {
+                navigate('/');
+              } else if (tab === 'search') {
+                navigate('/search');
+              } else if (tab === 'profile') {
+                navigate('/profile');
+              } else if (tab === 'suggestions') {
+                navigate('/suggestions');
+              } else {
+                setActiveTab(tab);
+              }
+            }}
             onCreatePost={handleCreatePost}
           />
         </div>

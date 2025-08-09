@@ -50,6 +50,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     { id: 'home', label: 'Home', icon: Home, path: '/' },
     { id: 'profile', label: 'Profile', icon: User, path: '/profile' },
     { id: 'search', label: 'Search', icon: Search, path: '/search' },
+    { id: 'suggestions', label: 'Suggestions', icon: Users, path: '/suggestions' },
   ];
 
   const handleTabClick = (item: { id: string; path: string }) => {
@@ -68,6 +69,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         return 'profile';
       case '/search':
         return 'search';
+      case '/suggestions':
+        return 'suggestions';
       default:
         return activeTab;
     }

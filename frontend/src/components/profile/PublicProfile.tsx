@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   User, 
   Mail, 
@@ -35,6 +35,7 @@ const PublicProfile: React.FC = () => {
   const [followersCount, setFollowersCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
   const [postsCount, setPostsCount] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (username) {
@@ -211,18 +212,21 @@ const PublicProfile: React.FC = () => {
         </div>
 
         {/* Profile Info */}
-        <div className="flex flex-col md:flex-row items-start md:items-center space-y-4 md:space-y-0 md:space-x-6">
-          <img
-            src={user.profile_picture || 'https://via.placeholder.com/100'}
-            alt={user.full_name}
-            className="w-24 h-24 rounded-full object-cover border-4 border-gray-200"
-          />
-          
-          <div className="flex-1">
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between">
-              <div className="mb-4 md:mb-0">
-                <h2 className="text-2xl font-bold text-gray-900">{user.full_name}</h2>
-                <p className="text-gray-600">@{user.username}</p>
+        <div className="flex flex-col space-y-6 max-w-4xl mx-auto">
+          {/* Profile Picture and Basic Info */}
+          <div className="flex flex-col items-center space-y-4">
+            <div className="flex-shrink-0">
+              <img
+                src={user.profile_picture || 'https://via.placeholder.com/100'}
+                alt={user.full_name}
+                className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-gray-200"
+              />
+            </div>
+            
+            <div className="text-center">
+              <div className="space-y-3">
+                <h2 className="text-3xl md:text-4xl font-bold text-gray-900">{user.full_name}</h2>
+                <p className="text-lg text-gray-600">@{user.username}</p>
                 
                 {user.is_verified && (
                   <div className="inline-flex items-center mt-2 px-2 py-1 bg-blue-100 text-blue-800 text-xs rounded-full">
@@ -230,44 +234,47 @@ const PublicProfile: React.FC = () => {
                   </div>
                 )}
               </div>
-              
-              {/* Follow Button */}
-              {currentUser && currentUser.id !== user.id && (
-                <button
-                  onClick={() => requireAuth(handleFollow)}
-                  disabled={isLoading}
-                  className={`px-6 py-2 rounded-lg font-semibold text-sm transition-colors ${
-                    isFollowing
-                      ? 'bg-gray-100 text-gray-800 hover:bg-gray-200'
-                      : 'bg-blue-600 text-white hover:bg-blue-700'
-                  } disabled:opacity-50`}
-                >
-                  <div className="flex items-center space-x-2">
-                    {isFollowing ? (
-                      <>
-                        <UserCheck className="w-4 h-4" />
-                        <span>Following</span>
-                      </>
-                    ) : (
-                      <>
-                        <UserPlus className="w-4 h-4" />
-                        <span>Follow</span>
-                      </>
-                    )}
-                  </div>
-                </button>
-              )}
             </div>
+          </div>
+          
+          {/* Follow Button */}
+          {currentUser && currentUser.id !== user.id && (
+            <div className="flex justify-center">
+              <button
+                onClick={() => requireAuth(handleFollow)}
+                disabled={isLoading}
+                className={`px-8 py-3 rounded-lg font-semibold text-base transition-colors ${
+                  isFollowing
+                    ? 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                } disabled:opacity-50 min-w-[120px]`}
+              >
+                <div className="flex items-center justify-center space-x-2">
+                  {isFollowing ? (
+                    <>
+                      <UserCheck className="w-5 h-5" />
+                      <span>Following</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-5 h-5" />
+                      <span>Follow</span>
+                    </>
+                  )}
+                </div>
+              </button>
+            </div>
+          )}
 
-            {/* Bio */}
-            {user.bio && (
-              <div className="mt-4">
-                <p className="text-gray-700">{user.bio}</p>
-              </div>
-            )}
+          {/* Bio */}
+          {user.bio && (
+            <div className="text-center">
+              <p className="text-gray-700 leading-relaxed text-base max-w-2xl mx-auto">{user.bio}</p>
+            </div>
+          )}
 
-            {/* User Details */}
-            <div className="flex flex-wrap items-center gap-4 mt-4 text-sm text-gray-600">
+          {/* User Details */}
+          <div className="flex flex-wrap items-center justify-center gap-6 text-base text-gray-600">
               {user.location && (
                 <div className="flex items-center space-x-1">
                   <MapPin className="w-4 h-4" />
@@ -297,20 +304,19 @@ const PublicProfile: React.FC = () => {
               )}
             </div>
 
-            {/* Stats */}
-            <div className="flex items-center space-x-6 mt-4">
-              <div className="text-center">
-                <div className="text-xl font-bold text-gray-900">{postsCount}</div>
-                <div className="text-sm text-gray-600">Posts</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl font-bold text-gray-900">{followersCount}</div>
-                <div className="text-sm text-gray-600">Followers</div>
-              </div>
-              <div className="text-center">
-                <div className="text-xl font-bold text-gray-900">{followingCount}</div>
-                <div className="text-sm text-gray-600">Following</div>
-              </div>
+          {/* Stats */}
+          <div className="flex items-center justify-center space-x-10 md:space-x-12 pt-8 border-t border-gray-200">
+            <div className="text-center">
+              <div className="text-2xl md:text-3xl font-bold text-gray-900">{postsCount}</div>
+              <div className="text-sm md:text-base text-gray-600">Posts</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl md:text-3xl font-bold text-gray-900">{followersCount}</div>
+              <div className="text-sm md:text-base text-gray-600">Followers</div>
+            </div>
+            <div className="text-center">
+              <div className="text-2xl md:text-3xl font-bold text-gray-900">{followingCount}</div>
+              <div className="text-sm md:text-base text-gray-600">Following</div>
             </div>
           </div>
         </div>
@@ -669,7 +675,18 @@ const PublicProfile: React.FC = () => {
   // Logged in user layout - Full dashboard layout
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
+      {/* Mobile Header - Always visible for consistent experience */}
+      <div className="lg:hidden">
+        <Header 
+          user={currentUser}
+          onHomeClick={handleHomeClick}
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+          sidebarOpen={sidebarOpen}
+          isMobile={true}
+        />
+      </div>
+
+      {/* Desktop Header */}
       <Header
         user={currentUser}
         onHomeClick={handleHomeClick}
@@ -723,9 +740,55 @@ const PublicProfile: React.FC = () => {
         </div>
       </div>
 
+      {/* Mobile Sidebar Overlay */}
+      <div className="lg:hidden">
+        <AnimatePresence>
+          {sidebarOpen && (
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 bg-black bg-opacity-50 z-40"
+                onClick={() => setSidebarOpen(false)}
+              />
+              <motion.div
+                initial={{ x: -280, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={{ x: -280, opacity: 0 }}
+                transition={{ type: "spring", damping: 20, stiffness: 300 }}
+                className="fixed top-16 left-0 w-64 h-[calc(100vh-4rem)] bg-white shadow-xl z-50 overflow-y-auto"
+              >
+                <Sidebar
+                  activeTab="profile"
+                  onTabChange={(tab) => {
+                    setSidebarOpen(false);
+                    if (tab === 'home') navigate('/');
+                    else if (tab === 'search') navigate('/search');
+                    else if (tab === 'suggestions') navigate('/suggestions');
+                    else if (tab === 'profile') navigate('/profile');
+                  }}
+                  onCreatePost={() => {
+                    setSidebarOpen(false);
+                    requireAuth(() => console.log('Create post'));
+                  }}
+                  onLogout={() => {
+                    setSidebarOpen(false);
+                    requireAuth(() => {
+                      logout();
+                      navigate('/login');
+                    });
+                  }}
+                />
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+      </div>
+
       {/* Mobile Layout - Same as Dashboard */}
       <div className="lg:hidden">
-        <main className="px-4 pt-6 pb-20">
+        <main className="px-4 pt-20 pb-20">
           {renderPublicProfileContent()}
         </main>
 

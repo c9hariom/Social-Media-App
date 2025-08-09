@@ -8,7 +8,7 @@ const MobileSearchView: React.FC = () => {
   return (
     <div className="flex flex-col h-full bg-gray-50">
       {/* Search Header */}
-      <div className="bg-white border-b border-gray-200 p-4 sticky top-0 z-10">
+      <div className="bg-white border-b border-gray-200 p-4">
         <h1 className="text-xl font-bold text-gray-900 mb-4">Search</h1>
         
         {/* Search Input */}

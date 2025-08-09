@@ -274,6 +274,30 @@ class ApiService {
     const response = await this.api.delete(`/stories/${storyId}`);
     return response.data;
   }
+
+  // Chat methods
+  async getChatConversations(): Promise<any[]> {
+    const response = await this.api.get('/chat/conversations');
+    return response.data;
+  }
+
+  async getChatConversation(userId: string, page: number = 1, limit: number = 50): Promise<any> {
+    const response = await this.api.get(`/chat/conversation/${userId}?page=${page}&limit=${limit}`);
+    return response.data;
+  }
+
+  async sendMessage(recipientId: string, content: string): Promise<any> {
+    const response = await this.api.post('/chat/send', {
+      recipient_id: recipientId,
+      content: content
+    });
+    return response.data;
+  }
+
+  async markMessagesRead(userId: string): Promise<any> {
+    const response = await this.api.put(`/chat/mark-read/${userId}`);
+    return response.data;
+  }
 }
 
 export const apiService = new ApiService();

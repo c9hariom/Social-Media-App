@@ -455,7 +455,7 @@ async def like_post(
     
     return {"message": "Post liked successfully"}
 
-@router.delete("/{post_id}/unlike")
+@router.delete("/{post_id}/like")
 async def unlike_post(
     post_id: str,
     current_user: dict = Depends(get_current_user)
@@ -491,6 +491,14 @@ async def unlike_post(
     )
     
     return {"message": "Post unliked successfully"}
+
+@router.delete("/{post_id}/unlike")
+async def unlike_post_legacy(
+    post_id: str,
+    current_user: dict = Depends(get_current_user)
+):
+    """Unlike a post (legacy endpoint)."""
+    return await unlike_post(post_id, current_user)
 
 @router.post("/upload-media")
 async def upload_media(
