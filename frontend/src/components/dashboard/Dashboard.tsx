@@ -15,6 +15,7 @@ import MobileBottomNav from '../common/MobileBottomNav';
 import MobileSearchView from './MobileSearchView';
 import MobileSuggestionsView from './MobileSuggestionsView';
 import ChatList from '../chat/ChatList';
+import PostDetail from '../post/PostDetail';
 
 interface DashboardProps {
   activeTab?: string;
@@ -64,6 +65,8 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         return <MobileSuggestionsView />;
       case 'chat':
         return <ChatList />;
+      case 'post':
+        return <PostDetail />;
       default:
         return <PostFeed />;
     }
@@ -81,6 +84,8 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         return <MobileSuggestionsView />;
       case 'chat':
         return <ChatList />;
+      case 'post':
+        return <PostDetail />;
       default:
         return <PostFeed />;
     }
@@ -91,13 +96,13 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
       {/* Mobile Header - Hidden on chat conversations */}
       {!isChatConversation && (
         <div className="lg:hidden">
-          <Header 
-            user={user}
-            onHomeClick={handleHomeClick}
-            onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
-            sidebarOpen={sidebarOpen}
-            isMobile={true}
-          />
+      <Header 
+        user={user}
+        onHomeClick={handleHomeClick}
+        onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+        sidebarOpen={sidebarOpen}
+        isMobile={true}
+      />
         </div>
       )}
 
@@ -224,9 +229,9 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
             </div>
           ) : (
             // Regular content with padding
-            <div className="p-4">
+          <div className="p-4">
               {renderMobileContent()}
-            </div>
+          </div>
           )}
         </motion.main>
 

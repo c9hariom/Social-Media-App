@@ -1,16 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Heart, MessageCircle, Share2, MoreHorizontal, MapPin, Eye, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Heart, MessageCircle, Share2, MoreHorizontal, MapPin, Eye, X, Trash2, Edit, Flag, Share } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
+import { useNavigate } from 'react-router-dom';
 import { Post } from '../../types';
+import { getMediaUrl } from '../../utils/mediaUtils';
 
 const PostFeed: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
   const { user, logout } = useAuthStore();
+  const navigate = useNavigate();
 
   useEffect(() => {
     fetchPosts();
@@ -27,6 +31,23 @@ const PostFeed: React.FC = () => {
       window.removeEventListener('postCreated', handlePostCreated);
     };
   }, []);
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (openMenuPostId) {
+        setOpenMenuPostId(null);
+      }
+    };
+
+    if (openMenuPostId) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [openMenuPostId]);
 
   const fetchPosts = async () => {
     try {
@@ -148,6 +169,93 @@ const PostFeed: React.FC = () => {
     setSelectedImage(null);
   };
 
+  const handleProfileClick = (post: Post) => {
+    if (post.user_id === user?.id) {
+      navigate('/profile');
+    } else {
+      navigate(`/user/${post.username}`);
+    }
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    if (!window.confirm('Are you sure you want to delete this post?')) {
+      return;
+    }
+
+    try {
+      await apiService.deletePost(postId);
+      setPosts(posts.filter(p => p.id !== postId));
+      setOpenMenuPostId(null);
+      toast.success('Post deleted successfully!');
+    } catch (error) {
+      console.error('Error deleting post:', error);
+      toast.error('Failed to delete post');
+    }
+  };
+
+  const handleSharePost = async (post: Post) => {
+    const shareUrl = `${window.location.origin}/post/${post.id}`;
+    const shareTitle = `${post.full_name} shared a post`;
+    const shareText = `Check out this post by ${post.full_name}: "${post.content.slice(0, 100)}${post.content.length > 100 ? '...' : ''}"`;
+    
+    // Check if Web Share API is supported (mobile browsers)
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        toast.success('Post shared successfully!');
+      } catch (error) {
+        // User cancelled sharing or error occurred
+        if ((error as Error).name !== 'AbortError') {
+          // Fallback to clipboard
+          await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
+          toast.success('Post link copied to clipboard!');
+        }
+      }
+    } else {
+      // Fallback for desktop browsers
+      try {
+        await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
+        toast.success('Post link copied to clipboard!');
+      } catch (error) {
+        // If clipboard API fails, show the link
+        toast.error('Unable to copy. Share this link: ' + shareUrl);
+      }
+    }
+    
+    setOpenMenuPostId(null);
+  };
+
+  const handleCopyLink = async (post: Post) => {
+    const shareUrl = `${window.location.origin}/post/${post.id}`;
+    
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Link copied to clipboard!');
+    } catch (error) {
+      // If clipboard API fails, show the link
+      toast.error('Unable to copy. Share this link: ' + shareUrl);
+    }
+    
+    setOpenMenuPostId(null);
+  };
+
+  const handleReportPost = (post: Post) => {
+    toast.success('Report functionality coming soon');
+    setOpenMenuPostId(null);
+  };
+
+  const isOwnPost = (post: Post) => {
+    return post.user_id === user?.id;
+  };
+
+  const handlePostClick = (post: Post) => {
+    navigate(`/post/${post.id}`);
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -181,26 +289,109 @@ const PostFeed: React.FC = () => {
           >
             {/* Post Header */}
             <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <img
-                  src={post.profile_picture || 'https://via.placeholder.com/40'}
-                  alt={post.full_name}
-                  className="w-10 h-10 rounded-full object-cover"
-                />
+              <div 
+                className="flex items-center space-x-3 cursor-pointer hover:opacity-80 transition-opacity"
+                onClick={() => handleProfileClick(post)}
+              >
+                <div className="relative">
+                  {post.profile_picture ? (
+                    <img
+                                              src={getMediaUrl(post.profile_picture)}
+                      alt={post.full_name}
+                      className="w-10 h-10 rounded-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none';
+                        const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement;
+                        if (fallback) fallback.style.display = 'flex';
+                      }}
+                      onLoad={(e) => {
+                        const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement;
+                        if (fallback) fallback.style.display = 'none';
+                      }}
+                    />
+                  ) : null}
+                  <div 
+                    className="w-10 h-10 rounded-full bg-blue-600 flex items-center justify-center text-white font-semibold text-sm"
+                    style={{ display: post.profile_picture ? 'none' : 'flex' }}
+                  >
+                    {(post.full_name?.[0] || post.username?.[0] || 'U').toUpperCase()}
+                  </div>
+                </div>
                 <div>
                   <h4 className="font-semibold text-gray-900">{post.full_name}</h4>
                   <p className="text-sm text-gray-600">@{post.username}</p>
                 </div>
               </div>
               
-              <button className="text-gray-400 hover:text-gray-600">
-                <MoreHorizontal className="w-5 h-5" />
-              </button>
+              <div className="relative">
+                <button 
+                  className="text-gray-400 hover:text-gray-600 p-2 rounded-full hover:bg-gray-100 transition-colors"
+                  onClick={() => setOpenMenuPostId(openMenuPostId === post.id ? null : post.id)}
+                >
+                  <MoreHorizontal className="w-5 h-5" />
+                </button>
+
+                {/* Dropdown Menu */}
+                <AnimatePresence>
+                  {openMenuPostId === post.id && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95, y: -10 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.95, y: -10 }}
+                      transition={{ duration: 0.1 }}
+                      className="absolute right-0 top-full mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50"
+                    >
+                      {isOwnPost(post) ? (
+                        // Menu for own posts
+                        <>
+                          <button
+                            onClick={() => handleDeletePost(post.id)}
+                            className="w-full px-4 py-2 text-left text-red-600 hover:bg-red-50 flex items-center space-x-2 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Delete Post</span>
+                          </button>
+                          <button
+                            onClick={() => handleCopyLink(post)}
+                            className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-50 flex items-center space-x-2 transition-colors"
+                          >
+                            <Share className="w-4 h-4" />
+                            <span>Copy Link</span>
+                          </button>
+                        </>
+                      ) : (
+                        // Menu for other users' posts
+                        <>
+                          <button
+                            onClick={() => handleCopyLink(post)}
+                            className="w-full px-4 py-2 text-left text-gray-700 hover:bg-gray-50 flex items-center space-x-2 transition-colors"
+                          >
+                            <Share className="w-4 h-4" />
+                            <span>Copy Link</span>
+                          </button>
+                          <button
+                            onClick={() => handleReportPost(post)}
+                            className="w-full px-4 py-2 text-left text-red-600 hover:bg-red-50 flex items-center space-x-2 transition-colors"
+                          >
+                            <Flag className="w-4 h-4" />
+                            <span>Report Post</span>
+                          </button>
+                        </>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
 
             {/* Post Content */}
             <div className="mb-4">
-              <p className="text-gray-800 mb-3">{post.content}</p>
+              <p 
+                className="text-gray-800 mb-3 cursor-pointer hover:text-gray-900 transition-colors" 
+                onClick={() => handlePostClick(post)}
+              >
+                {post.content}
+              </p>
               
               {/* Media */}
               {post.media_url && (
@@ -270,7 +461,10 @@ const PostFeed: React.FC = () => {
                   <span className="text-sm">{post.comments_count}</span>
                 </button>
                 
-                <button className="flex items-center space-x-2 text-gray-400 hover:text-green-500 transition-colors">
+                <button 
+                  onClick={() => handleSharePost(post)}
+                  className="flex items-center space-x-2 text-gray-400 hover:text-green-500 transition-colors"
+                >
                   <Share2 className="w-5 h-5" />
                   <span className="text-sm">Share</span>
                 </button>

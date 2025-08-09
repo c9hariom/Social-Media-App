@@ -19,6 +19,7 @@ import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { toast } from 'react-hot-toast';
 import { User as UserType, Post } from '../../types';
+import { getMediaUrl } from '../../utils/mediaUtils';
 import Header from '../dashboard/Header';
 import Sidebar from '../dashboard/Sidebar';
 import ProfilePanel from '../dashboard/ProfilePanel';
@@ -146,6 +147,44 @@ const PublicProfile: React.FC = () => {
     } catch (error) {
       console.error('Error toggling like:', error);
       toast.error('Failed to update like status');
+    }
+  };
+
+  const handlePostClick = (post: Post) => {
+    navigate(`/post/${post.id}`);
+  };
+
+  const handleSharePost = async (post: Post) => {
+    const shareUrl = `${window.location.origin}/post/${post.id}`;
+    const shareTitle = `${post.full_name} shared a post`;
+    const shareText = `Check out this post by ${post.full_name}: "${post.content.slice(0, 100)}${post.content.length > 100 ? '...' : ''}"`;
+    
+    // Check if Web Share API is supported (mobile browsers)
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: shareTitle,
+          text: shareText,
+          url: shareUrl,
+        });
+        toast.success('Post shared successfully!');
+      } catch (error) {
+        // User cancelled sharing or error occurred
+        if ((error as Error).name !== 'AbortError') {
+          // Fallback to clipboard
+          await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
+          toast.success('Post link copied to clipboard!');
+        }
+      }
+    } else {
+      // Fallback for desktop browsers
+      try {
+        await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
+        toast.success('Post link copied to clipboard!');
+      } catch (error) {
+        // If clipboard API fails, show the link
+        toast.error('Unable to copy. Share this link: ' + shareUrl);
+      }
     }
   };
 
@@ -352,18 +391,42 @@ const PublicProfile: React.FC = () => {
                 className="border border-gray-200 rounded-lg p-4"
               >
                 <div className="flex items-center space-x-3 mb-3">
-                  <img
-                    src={post.profile_picture || 'https://via.placeholder.com/32'}
-                    alt={post.full_name}
-                    className="w-8 h-8 rounded-full object-cover"
-                  />
+                  <div className="relative">
+                    {post.profile_picture ? (
+                      <img
+                        src={getMediaUrl(post.profile_picture)}
+                        alt={post.full_name}
+                        className="w-8 h-8 rounded-full object-cover"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).style.display = 'none';
+                          const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement;
+                          if (fallback) fallback.style.display = 'flex';
+                        }}
+                        onLoad={(e) => {
+                          const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement;
+                          if (fallback) fallback.style.display = 'none';
+                        }}
+                      />
+                    ) : null}
+                    <div 
+                      className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-semibold text-xs"
+                      style={{ display: post.profile_picture ? 'none' : 'flex' }}
+                    >
+                      {(post.full_name?.[0] || post.username?.[0] || 'U').toUpperCase()}
+                    </div>
+                  </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">{post.full_name}</h4>
                     <p className="text-sm text-gray-600">@{post.username}</p>
                   </div>
                 </div>
                 
-                <p className="text-gray-800 mb-3">{post.content}</p>
+                <p 
+                  className="text-gray-800 mb-3 cursor-pointer hover:text-gray-900 transition-colors"
+                  onClick={() => handlePostClick(post)}
+                >
+                  {post.content}
+                </p>
                 
                 {/* Media */}
                 {post.media_url && (
@@ -403,7 +466,7 @@ const PublicProfile: React.FC = () => {
                       <span className="text-sm">{post.comments_count}</span>
                     </button>
                     <button
-                      onClick={() => requireAuth(() => console.log('Share post:', post.id))}
+                      onClick={() => handleSharePost(post)}
                       className="flex items-center space-x-1 hover:text-green-500 transition-colors"
                     >
                       <Share2 className="w-4 h-4" />
@@ -521,7 +584,12 @@ const PublicProfile: React.FC = () => {
                               </div>
                             </div>
                             
-                            <p className="text-gray-800 mb-3">{post.content}</p>
+                            <p 
+                  className="text-gray-800 mb-3 cursor-pointer hover:text-gray-900 transition-colors"
+                  onClick={() => handlePostClick(post)}
+                >
+                  {post.content}
+                </p>
                             
                             {/* Media */}
                             {post.media_url && (
@@ -552,10 +620,13 @@ const PublicProfile: React.FC = () => {
                                   <MessageCircle className="w-4 h-4" />
                                   <span className="text-sm">{post.comments_count}</span>
                                 </div>
-                                <div className="flex items-center space-x-1">
+                                <button
+                                  onClick={() => handleSharePost(post)}
+                                  className="flex items-center space-x-1 hover:text-green-500 transition-colors"
+                                >
                                   <Share2 className="w-4 h-4" />
                                   <span className="text-sm">Share</span>
-                                </div>
+                                </button>
                               </div>
                               <div className="text-xs text-gray-500">
                                 {new Date(post.created_at).toLocaleDateString()}

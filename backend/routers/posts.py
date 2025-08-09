@@ -413,8 +413,28 @@ async def delete_post(
             detail="Cannot delete this post"
         )
     
-    # Delete post
-    await db.posts.delete_one({"_id": ObjectId(post_id)})
+    # Delete associated media file if it exists
+    if post.get("media_url"):
+        media_url = post["media_url"]
+        if media_url.startswith("/uploads/"):
+            # Extract the file path
+            file_path = Path("." + media_url)  # Convert /uploads/... to ./uploads/...
+            try:
+                if file_path.exists():
+                    os.remove(file_path)
+                    print(f"Deleted media file: {file_path}")
+            except Exception as e:
+                print(f"Error deleting media file {file_path}: {e}")
+                # Continue with post deletion even if file deletion fails
+    
+    # Delete post from database
+    result = await db.posts.delete_one({"_id": ObjectId(post_id)})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to delete post"
+        )
     
     return {"message": "Post deleted successfully"}
 

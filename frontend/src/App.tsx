@@ -96,6 +96,16 @@ const App: React.FC = () => {
                   }
                 />
                 
+                {/* Individual post view */}
+                <Route
+                  path="/post/:postId"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="post" />
+                    </PrivateRoute>
+                  }
+                />
+                
                 {/* Public user profiles */}
                 <Route
                   path="/user/:username"
