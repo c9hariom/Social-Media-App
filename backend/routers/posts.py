@@ -122,11 +122,16 @@ async def get_posts(
         user = user_map.get(str(post["user_id"]), {})
         is_liked = current_user and current_user["_id"] in post.get("likes", [])
         
-        # Convert relative profile picture URL to absolute URL
+        # Convert profile picture URL to correct absolute URL with /api prefix
         profile_picture = user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
+        if profile_picture:
+            if profile_picture.startswith('http://localhost:8000/uploads/'):
+                # Fix old absolute URLs that don't have /api prefix
+                profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+            elif not profile_picture.startswith('http'):
+                # Convert relative URLs to absolute URLs
+                base_url = "http://localhost:8000/api"
+                profile_picture = f"{base_url}{profile_picture}"
         
         post_responses.append(PostResponse(
             id=str(post["_id"]),

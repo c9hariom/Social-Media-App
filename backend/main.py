@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 import uvicorn
 from pathlib import Path
 from fastapi import Request
+import traceback
 
 from database import connect_to_mongo, close_mongo_connection, get_database
 from config import settings
@@ -33,6 +34,38 @@ app = FastAPI(
     description="A modern social media application API",
     lifespan=lifespan
 )
+
+# Global exception handler
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    print(f"===== HTTP EXCEPTION =====")
+    print(f"Status Code: {exc.status_code}")
+    print(f"Detail: {exc.detail}")
+    print(f"Request URL: {request.url}")
+    print(f"Request Method: {request.method}")
+    print(f"Request Headers: {dict(request.headers)}")
+    print(f"Request Cookies: {dict(request.cookies)}")
+    print(f"=========================")
+    
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail}
+    )
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request: Request, exc: Exception):
+    print(f"===== GENERAL EXCEPTION =====")
+    print(f"Exception Type: {type(exc).__name__}")
+    print(f"Exception Message: {str(exc)}")
+    print(f"Request URL: {request.url}")
+    print(f"Request Method: {request.method}")
+    print(f"Traceback: {traceback.format_exc()}")
+    print(f"=============================")
+    
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error"}
+    )
 
 # CORS middleware
 app.add_middleware(
@@ -144,11 +177,16 @@ async def search_users_endpoint(
     # Convert to response format
     user_responses = []
     for user in users:
-        # Convert relative profile picture URL to absolute URL
+        # Convert profile picture URL to correct absolute URL with /api prefix
         profile_picture = user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
+        if profile_picture:
+            if profile_picture.startswith('http://localhost:8000/uploads/'):
+                # Fix old absolute URLs that don't have /api prefix
+                profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+            elif not profile_picture.startswith('http'):
+                # Convert relative URLs to absolute URLs
+                base_url = "http://localhost:8000/api"
+                profile_picture = f"{base_url}{profile_picture}"
         
         # Check if this is the current user
         is_myself = current_user and str(user["_id"]) == str(current_user["_id"])

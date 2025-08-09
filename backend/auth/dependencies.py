@@ -47,7 +47,7 @@ async def get_current_user(request: Request, credentials: Optional[HTTPAuthoriza
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid user ID",
+            detail="Invalid user ID in token",
             headers={"WWW-Authenticate": "Bearer"},
         )
     

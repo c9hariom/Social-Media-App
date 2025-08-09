@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, X } from 'lucide-react';
 import { useAuthStore } from '../../store/auth';
@@ -13,12 +13,21 @@ import MobileProfileBar from './MobileProfileBar';
 import Sidebar from './Sidebar';
 import ProfilePanel from './ProfilePanel';
 
-const Dashboard: React.FC = () => {
-  const [activeTab, setActiveTab] = useState('home');
+interface DashboardProps {
+  activeTab?: string;
+}
+
+const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'home' }) => {
+  const [activeTab, setActiveTab] = useState(initialActiveTab);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+
+  // Update activeTab when the route changes
+  useEffect(() => {
+    setActiveTab(initialActiveTab);
+  }, [initialActiveTab]);
 
   const handleLogout = () => {
     logout();
@@ -32,7 +41,7 @@ const Dashboard: React.FC = () => {
   };
 
   const handleHomeClick = () => {
-    setActiveTab('home');
+    navigate('/');
     setSidebarOpen(false); // Close sidebar on mobile
   };
 

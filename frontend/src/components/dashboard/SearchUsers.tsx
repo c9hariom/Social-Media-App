@@ -88,7 +88,7 @@ const SearchUsers: React.FC = () => {
   };
 
   const handleProfileClick = (username: string) => {
-    navigate(`/profile/${username}`);
+    navigate(`/@${username}`);
   };
 
   return (

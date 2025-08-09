@@ -100,10 +100,10 @@ const Profile: React.FC = () => {
       const updatedProfile = await apiService.updateProfile({ profile_picture: result.url });
       console.log('Updated profile response:', updatedProfile);
           
-      // Update local user state
-      if (user) {
-        const updatedUser = { ...user, profile_picture: result.url };
-        console.log('Updating local user state with profile picture:', result.url);
+      // Update local user state with the absolute URL from the backend response
+      if (user && updatedProfile) {
+        const updatedUser = { ...user, profile_picture: updatedProfile.profile_picture };
+        console.log('Updating local user state with profile picture:', updatedProfile.profile_picture);
         console.log('Updated user object:', updatedUser);
         updateUser(updatedUser);
       }

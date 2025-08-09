@@ -18,7 +18,7 @@ class ApiService {
     console.log('API Service: Initializing with base URL:', process.env.REACT_APP_API_URL);
     
     this.api = axios.create({
-      baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8000',
+      baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8000/api',
       timeout: 10000,
       headers: {
         'Content-Type': 'application/json',
@@ -111,7 +111,7 @@ class ApiService {
     });
     
     // Convert relative URL to absolute URL
-    const baseUrl = process.env.REACT_APP_API_URL;
+    const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000';
     const mediaUrl = response.data.url.startsWith('http') 
       ? response.data.url 
       : `${baseUrl}${response.data.url}`;
@@ -192,7 +192,8 @@ class ApiService {
 
   // Get suggested users (users not followed by current user)
   async getSuggestions(page: number = 1, limit: number = 20): Promise<User[]> {
-    const response = await this.api.get(`/users/suggestions?page=${page}&limit=${limit}`);
+    const skip = (page - 1) * limit; // Convert page to skip
+    const response = await this.api.get(`/users/suggestions?skip=${skip}&limit=${limit}`);
     return response.data;
   }
 

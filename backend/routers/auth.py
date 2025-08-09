@@ -3,7 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from typing import Optional
 from database import get_database
 from models.user import UserCreate, UserResponse
-from auth.jwt_handler import get_password_hash, verify_password, create_tokens_with_cookies, clear_auth_cookies
+from auth.jwt_handler import get_password_hash, verify_password, create_tokens_with_cookies, clear_auth_cookies, verify_token, create_access_token
 from services.email_service import email_service
 from config import settings
 from datetime import datetime, timedelta
@@ -120,11 +120,16 @@ async def login(login_data: LoginRequest, response: Response):
     # Create tokens with cookies
     tokens = create_tokens_with_cookies(response, data={"sub": str(user["_id"])})
     
-    # Convert relative profile picture URL to absolute URL (like posts do)
+    # Convert profile picture URL to correct absolute URL with /api prefix
     profile_picture = user.get("profile_picture", "")
-    if profile_picture and not profile_picture.startswith('http'):
-        base_url = "http://localhost:8000"
-        profile_picture = f"{base_url}{profile_picture}"
+    if profile_picture:
+        if profile_picture.startswith('http://localhost:8000/uploads/'):
+            # Fix old absolute URLs that don't have /api prefix
+            profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+        elif not profile_picture.startswith('http'):
+            # Convert relative URLs to absolute URLs
+            base_url = "http://localhost:8000/api"
+            profile_picture = f"{base_url}{profile_picture}"
     
     return {
         "access_token": tokens["access_token"],

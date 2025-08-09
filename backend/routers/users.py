@@ -13,6 +13,21 @@ from pathlib import Path
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
+@router.get("/test-auth")
+async def test_auth_endpoint(
+    current_user: dict = Depends(get_current_user)
+):
+    """Test authentication endpoint."""
+    print(f"===== TEST AUTH ENDPOINT =====")
+    print(f"Authentication successful for user: {current_user.get('username')}")
+    
+    return {
+        "success": True,
+        "message": "Authentication successful",
+        "user_id": str(current_user["_id"]),
+        "username": current_user.get("username")
+    }
+
 security = HTTPBearer()
 
 # Create uploads directory if it doesn't exist
@@ -66,11 +81,16 @@ async def search_users(
     # Convert to response models
     user_responses = []
     for user in users:
-        # Convert relative profile picture URL to absolute URL
+        # Convert profile picture URL to correct absolute URL with /api prefix
         profile_picture = user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
+        if profile_picture:
+            if profile_picture.startswith('http://localhost:8000/uploads/'):
+                # Fix old absolute URLs that don't have /api prefix
+                profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+            elif not profile_picture.startswith('http'):
+                # Convert relative URLs to absolute URLs
+                base_url = "http://localhost:8000/api"
+                profile_picture = f"{base_url}{profile_picture}"
         
         # Check if current user is following this user
         is_following = False
@@ -110,11 +130,16 @@ async def get_users(
     # Convert to response models
     user_responses = []
     for user in users:
-        # Convert relative profile picture URL to absolute URL
+        # Convert profile picture URL to correct absolute URL with /api prefix
         profile_picture = user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
+        if profile_picture:
+            if profile_picture.startswith('http://localhost:8000/uploads/'):
+                # Fix old absolute URLs that don't have /api prefix
+                profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+            elif not profile_picture.startswith('http'):
+                # Convert relative URLs to absolute URLs
+                base_url = "http://localhost:8000/api"
+                profile_picture = f"{base_url}{profile_picture}"
         
         # Check if current user is following this user
         is_following = False
@@ -136,6 +161,211 @@ async def get_users(
         ))
     
     return user_responses
+
+@router.get("/following")
+async def get_following(
+    current_user: dict = Depends(get_current_user),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(10, ge=1, le=100)
+):
+    """Get users that current user is following."""
+    print(f"===== FOLLOWING ENDPOINT REACHED =====")
+    print(f"Current user type: {type(current_user)}")
+    print(f"Current user _id: {current_user.get('_id')} (type: {type(current_user.get('_id'))})")
+    
+    db = get_database()
+    
+    # Use the same logic as working search - get fresh user data from DB
+    user_id = current_user["_id"]
+    print(f"Looking up user with ID: {user_id} (type: {type(user_id)})")
+    user = await db.users.find_one({"_id": user_id})
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    following_ids = user.get("following", [])
+    print(f"User is following {len(following_ids)} users")
+    
+    # Get following users details with pagination (same as search)
+    cursor = db.users.find({"_id": {"$in": following_ids}}).skip(skip).limit(limit)
+    following_users = await cursor.to_list(length=limit)
+    
+    print(f"Retrieved {len(following_users)} following users")
+    
+    # Convert to response format (same as search)
+    user_responses = []
+    for followed_user in following_users:
+        # Convert relative profile picture URL to absolute URL (same as search)
+        profile_picture = followed_user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000/api"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Count posts (same as search)
+        posts_count = await db.posts.count_documents({"user_id": followed_user["_id"]})
+        
+        # Convert datetime to ISO format string (same as search)
+        created_at = followed_user.get("created_at")
+        if hasattr(created_at, 'isoformat'):
+            created_at = created_at.isoformat()
+        elif created_at:
+            created_at = str(created_at)
+        else:
+            created_at = ""
+        
+        user_responses.append({
+            "id": str(followed_user["_id"]),
+            "email": followed_user["email"],
+            "username": followed_user["username"],
+            "full_name": followed_user["full_name"],
+            "bio": followed_user.get("bio", ""),
+            "profile_picture": profile_picture,
+            "followers_count": len(followed_user.get("followers", [])),
+            "following_count": len(followed_user.get("following", [])),
+            "posts_count": posts_count,
+            "is_verified": followed_user.get("is_verified", False),
+            "created_at": created_at,
+            "is_following": True  # Obviously true since these are users we're following
+        })
+    
+    return user_responses
+
+@router.get("/suggestions")
+async def get_suggestions(
+    current_user: dict = Depends(get_current_user),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100)
+):
+    """Get suggested users (users not followed by current user)."""
+    print(f"===== SUGGESTIONS ENDPOINT REACHED =====")
+    
+    db = get_database()
+    
+    # Use the same logic as working search - get fresh user data from DB
+    user_id = current_user["_id"]
+    user = await db.users.find_one({"_id": user_id})
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    following_ids = user.get("following", [])
+    
+    # Exclude current user and users already followed (same logic as search)
+    exclude_ids = following_ids + [user_id]
+    
+    # Get suggested users with pagination (same as search)
+    cursor = db.users.find({"_id": {"$nin": exclude_ids}}).skip(skip).limit(limit)
+    suggested_users = await cursor.to_list(length=limit)
+    
+    print(f"Retrieved {len(suggested_users)} suggested users")
+    
+    # Convert to response format (same as search)
+    user_responses = []
+    for suggested_user in suggested_users:
+        # Convert relative profile picture URL to absolute URL (same as search)
+        profile_picture = suggested_user.get("profile_picture", "")
+        if profile_picture and not profile_picture.startswith('http'):
+            base_url = "http://localhost:8000/api"
+            profile_picture = f"{base_url}{profile_picture}"
+        
+        # Count posts (same as search)
+        posts_count = await db.posts.count_documents({"user_id": suggested_user["_id"]})
+        
+        # Convert datetime to ISO format string (same as search)
+        created_at = suggested_user.get("created_at")
+        if hasattr(created_at, 'isoformat'):
+            created_at = created_at.isoformat()
+        elif created_at:
+            created_at = str(created_at)
+        else:
+            created_at = ""
+        
+        user_responses.append({
+            "id": str(suggested_user["_id"]),
+            "email": suggested_user["email"],
+            "username": suggested_user["username"],
+            "full_name": suggested_user["full_name"],
+            "bio": suggested_user.get("bio", ""),
+            "profile_picture": profile_picture,
+            "followers_count": len(suggested_user.get("followers", [])),
+            "following_count": len(suggested_user.get("following", [])),
+            "posts_count": posts_count,
+            "is_verified": suggested_user.get("is_verified", False),
+            "created_at": created_at,
+            "is_following": False  # These are suggestions, so not following yet
+        })
+    
+    return user_responses
+
+@router.get("/profile")
+async def get_current_user_profile(
+    current_user: dict = Depends(get_current_user)
+):
+    """Get current user's profile."""
+    print(f"===== PROFILE ENDPOINT REACHED =====")
+    
+    db = get_database()
+    
+    # Use the same logic as working search - get fresh user data from DB
+    user_id = current_user["_id"]
+    user = await db.users.find_one({"_id": user_id})
+    
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
+    # Convert relative profile picture URL to absolute URL (same as search)
+    profile_picture = user.get("profile_picture", "")
+    if profile_picture and not profile_picture.startswith('http'):
+        base_url = "http://localhost:8000/api"
+        profile_picture = f"{base_url}{profile_picture}"
+    
+    # Count posts (same as search)
+    posts_count = await db.posts.count_documents({"user_id": user["_id"]})
+    
+    # Convert datetime to ISO format string (same as search)
+    created_at = user.get("created_at")
+    if hasattr(created_at, 'isoformat'):
+        created_at = created_at.isoformat()
+    elif created_at:
+        created_at = str(created_at)
+    else:
+        created_at = ""
+    
+    # Convert birth_date to string (same as search)
+    birth_date = user.get("birth_date", "")
+    if hasattr(birth_date, 'isoformat'):
+        birth_date = birth_date.isoformat()
+    elif birth_date:
+        birth_date = str(birth_date)
+    else:
+        birth_date = ""
+    
+    return {
+        "id": str(user["_id"]),
+        "email": user["email"],
+        "username": user["username"],
+        "full_name": user["full_name"],
+        "bio": user.get("bio", ""),
+        "profile_picture": profile_picture,
+        "location": user.get("location", ""),
+        "website": user.get("website", ""),
+        "birth_date": birth_date,
+        "is_private": user.get("is_private", False),
+        "is_verified": user.get("is_verified", False),
+        "followers_count": len(user.get("followers", [])),
+        "following_count": len(user.get("following", [])),
+        "posts_count": posts_count,
+        "created_at": created_at
+    }
 
 @router.get("/{user_id}", response_model=UserResponse)
 async def get_user(
@@ -190,6 +420,14 @@ async def update_profile(
             detail="Invalid user ID format"
         )
     
+    # Get current user data to check for old profile picture
+    old_user = await db.users.find_one({"_id": user_id})
+    if not old_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found"
+        )
+    
     # Build update data
     update_data = {}
     if user_update.full_name is not None:
@@ -210,6 +448,32 @@ async def update_profile(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No fields to update"
         )
+    
+    # If updating profile picture, delete old one
+    if user_update.profile_picture is not None and old_user.get("profile_picture"):
+        old_profile_picture = old_user.get("profile_picture")
+        # Only delete if it's a local file (not external URL)
+        if old_profile_picture and not old_profile_picture.startswith('http'):
+            try:
+                # Extract filename from URL like "/uploads/profile_images/filename.jpg"
+                if "/uploads/profile_images/" in old_profile_picture:
+                    filename = old_profile_picture.split("/uploads/profile_images/")[-1]
+                    
+                    # Delete original and resized versions
+                    files_to_delete = [
+                        PROFILE_IMAGES_DIR / filename,
+                        PROFILE_IMAGES_DIR / "large" / filename,
+                        PROFILE_IMAGES_DIR / "medium" / filename,
+                        PROFILE_IMAGES_DIR / "small" / filename
+                    ]
+                    
+                    for file_path in files_to_delete:
+                        if file_path.exists():
+                            file_path.unlink()
+                            print(f"Deleted old profile image: {file_path}")
+            except Exception as e:
+                print(f"Error deleting old profile image: {e}")
+                # Don't fail the update if file deletion fails
     
     # Update user
     result = await db.users.update_one(
@@ -235,7 +499,7 @@ async def update_profile(
     # Convert relative profile picture URL to absolute URL (like posts do)
     profile_picture = updated_user.get("profile_picture", "")
     if profile_picture and not profile_picture.startswith('http'):
-        base_url = "http://localhost:8000"
+        base_url = "http://localhost:8000/api"
         profile_picture = f"{base_url}{profile_picture}"
     
     # Convert datetime to ISO format string
@@ -425,7 +689,7 @@ async def get_followers(
         # Convert relative profile picture URL to absolute URL
         profile_picture = follower.get("profile_picture", "")
         if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
+            base_url = "http://localhost:8000/api"
             profile_picture = f"{base_url}{profile_picture}"
         
         # Convert datetime to ISO format string
@@ -448,206 +712,6 @@ async def get_followers(
     
     return follower_responses
 
-@router.get("/following", response_model=List[UserResponse])
-async def get_following(
-    current_user: dict = Depends(get_current_user),
-    skip: int = Query(0, ge=0),
-    limit: int = Query(10, ge=1, le=100)
-):
-    """Get users that current user is following."""
-    db = get_database()
-    
-    # Ensure we have a valid ObjectId
-    user_id = current_user["_id"]
-    if isinstance(user_id, str):
-        user_id = ObjectId(user_id)
-    elif not isinstance(user_id, ObjectId):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid user ID format"
-        )
-    
-    # Get user with following
-    user = await db.users.find_one({"_id": user_id})
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
-    
-    following_ids = user.get("following", [])
-    
-    # Get following details
-    following = await db.users.find({"_id": {"$in": following_ids}}).skip(skip).limit(limit).to_list(length=limit)
-    
-    # Convert to response models
-    following_responses = []
-    for followed_user in following:
-        # Convert relative profile picture URL to absolute URL
-        profile_picture = followed_user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
-        
-        # Convert datetime to ISO format string
-        created_at = followed_user.get("created_at")
-        if isinstance(created_at, datetime):
-            created_at = created_at.isoformat()
-        
-        following_responses.append(UserResponse(
-            id=str(followed_user["_id"]),
-            email=followed_user["email"],
-            username=followed_user["username"],
-            full_name=followed_user["full_name"],
-            bio=followed_user.get("bio", ""),
-            profile_picture=profile_picture,
-            followers_count=len(followed_user.get("followers", [])),
-            following_count=len(followed_user.get("following", [])),
-            is_verified=followed_user.get("is_verified", False),
-            created_at=created_at
-        ))
-    
-    return following_responses
-
-@router.get("/suggestions", response_model=List[UserResponse])
-async def get_suggestions(
-    current_user: dict = Depends(get_current_user),
-    skip: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100)
-):
-    """Get suggested users (users not followed by current user)."""
-    db = get_database()
-    
-    # Ensure we have a valid ObjectId
-    user_id = current_user["_id"]
-    if isinstance(user_id, str):
-        user_id = ObjectId(user_id)
-    elif not isinstance(user_id, ObjectId):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid user ID format"
-        )
-    
-    # Get user with following
-    user = await db.users.find_one({"_id": user_id})
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
-    
-    following_ids = user.get("following", [])
-    
-    # Add current user to exclude list
-    exclude_ids = following_ids + [user_id]
-    
-    # Get suggested users (not followed and not self)
-    suggested_users = await db.users.find(
-        {"_id": {"$nin": exclude_ids}}
-    ).skip(skip).limit(limit).to_list(length=limit)
-    
-    # Convert to response models
-    suggestion_responses = []
-    for suggested_user in suggested_users:
-        # Convert relative profile picture URL to absolute URL
-        profile_picture = suggested_user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
-        
-        # Convert datetime to ISO format string
-        created_at = suggested_user.get("created_at")
-        if isinstance(created_at, datetime):
-            created_at = created_at.isoformat()
-        
-        suggestion_responses.append(UserResponse(
-            id=str(suggested_user["_id"]),
-            email=suggested_user["email"],
-            username=suggested_user["username"],
-            full_name=suggested_user["full_name"],
-            bio=suggested_user.get("bio", ""),
-            profile_picture=profile_picture,
-            followers_count=len(suggested_user.get("followers", [])),
-            following_count=len(suggested_user.get("following", [])),
-            is_verified=suggested_user.get("is_verified", False),
-            created_at=created_at
-        ))
-    
-    return suggestion_responses
-
-@router.get("/profile")
-async def get_current_user_profile(
-    current_user: dict = Depends(get_current_user)
-):
-    """Get current user's profile."""
-    db = get_database()
-    
-    try:
-        # Ensure we have a valid ObjectId
-        user_id = current_user["_id"]
-        if isinstance(user_id, str):
-            user_id = ObjectId(user_id)
-        elif not isinstance(user_id, ObjectId):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid user ID format"
-            )
-        
-        user = await db.users.find_one({"_id": user_id})
-        
-        if not user:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User not found"
-            )
-        
-        # Convert relative profile picture URL to absolute URL (like posts do)
-        profile_picture = user.get("profile_picture", "")
-        if profile_picture and not profile_picture.startswith('http'):
-            base_url = "http://localhost:8000"
-            profile_picture = f"{base_url}{profile_picture}"
-        
-        # Count posts
-        posts_count = await db.posts.count_documents({"user_id": user["_id"]})
-        
-        # Convert datetime to ISO format string
-        created_at = user.get("created_at")
-        if isinstance(created_at, datetime):
-            created_at = created_at.isoformat()
-        
-        # Convert birth_date to string if it's a datetime
-        birth_date = user.get("birth_date", "")
-        if isinstance(birth_date, datetime):
-            birth_date = birth_date.isoformat()
-        elif birth_date is None:
-            birth_date = ""
-        
-        response_data = {
-            "id": str(user["_id"]),
-            "username": user["username"],
-            "email": user["email"],
-            "full_name": user["full_name"],
-            "bio": user.get("bio", ""),
-            "profile_picture": profile_picture,
-            "location": user.get("location", ""),
-            "website": user.get("website", ""),
-            "birth_date": birth_date,
-            "is_private": user.get("is_private", False),
-            "is_verified": user.get("is_verified", False),
-            "followers_count": len(user.get("followers", [])),
-            "following_count": len(user.get("following", [])),
-            "posts_count": posts_count,
-            "created_at": created_at
-        }
-        
-        return response_data
-        
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Internal server error: {str(e)}"
-        )
-
 @router.get("/username/{username}")
 async def get_user_by_username(
     username: str,
@@ -663,11 +727,16 @@ async def get_user_by_username(
             detail="User not found"
         )
     
-    # Convert relative profile picture URL to absolute URL
+    # Convert profile picture URL to correct absolute URL with /api prefix
     profile_picture = user.get("profile_picture", "")
-    if profile_picture and not profile_picture.startswith('http'):
-        base_url = "http://localhost:8000"
-        profile_picture = f"{base_url}{profile_picture}"
+    if profile_picture:
+        if profile_picture.startswith('http://localhost:8000/uploads/'):
+            # Fix old absolute URLs that don't have /api prefix
+            profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+        elif not profile_picture.startswith('http'):
+            # Convert relative URLs to absolute URLs
+            base_url = "http://localhost:8000/api"
+            profile_picture = f"{base_url}{profile_picture}"
     
     # Check if current user is following this user
     is_following = False
@@ -676,7 +745,7 @@ async def get_user_by_username(
         current_user_id = current_user["_id"]
         if isinstance(current_user_id, str):
             current_user_id = ObjectId(current_user_id)
-        is_following = current_user_id in user.get("following", [])
+        is_following = current_user_id in user.get("followers", [])
     
     # Convert datetime to ISO format string
     created_at = user.get("created_at")
@@ -788,24 +857,31 @@ async def upload_profile_image(
                 size_path = PROFILE_IMAGES_DIR / size_name / unique_filename
                 new_img.save(size_path, 'JPEG', quality=85)
             
-            # Return URLs for different sizes
+            # Return relative URLs that will be converted to absolute URLs by the profile fetch logic
             file_url = f"/uploads/profile_images/{unique_filename}"
             return {
-                "url": f"http://localhost:8000{file_url}",
-                "large_url": f"http://localhost:8000/uploads/profile_images/large/{unique_filename}",
-                "medium_url": f"http://localhost:8000/uploads/profile_images/medium/{unique_filename}",
-                "small_url": f"http://localhost:8000/uploads/profile_images/small/{unique_filename}",
+                "url": file_url,
+                "large_url": f"/uploads/profile_images/large/{unique_filename}",
+                "medium_url": f"/uploads/profile_images/medium/{unique_filename}",
+                "small_url": f"/uploads/profile_images/small/{unique_filename}",
                 "filename": unique_filename
             }
-            
+        
         except ImportError:
             # If PIL is not available, just save the original
             file_url = f"/uploads/profile_images/{unique_filename}"
             return {
-                "url": f"http://localhost:8000{file_url}",
+                "url": file_url,
                 "filename": unique_filename
             }
         
+        except Exception as e:
+            print(f"Profile image upload error: {str(e)}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to upload profile image: {str(e)}"
+            )
+    
     except Exception as e:
         print(f"Profile image upload error: {str(e)}")
         raise HTTPException(

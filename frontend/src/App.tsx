@@ -27,7 +27,7 @@ const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 
 const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuthStore();
-  return !isAuthenticated ? <>{children}</> : <Navigate to="/dashboard" replace />;
+  return !isAuthenticated ? <>{children}</> : <Navigate to="/" replace />;
 };
 
 const App: React.FC = () => {
@@ -38,7 +38,43 @@ const App: React.FC = () => {
           <Router>
             <div className="App">
               <Routes>
-                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                {/* Home route - Dashboard with home feed */}
+                <Route
+                  path="/"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="home" />
+                    </PrivateRoute>
+                  }
+                />
+                
+                {/* Profile route - Dashboard with profile tab */}
+                <Route
+                  path="/profile"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="profile" />
+                    </PrivateRoute>
+                  }
+                />
+                
+                {/* Search route - Dashboard with search tab */}
+                <Route
+                  path="/search"
+                  element={
+                    <PrivateRoute>
+                      <Dashboard activeTab="search" />
+                    </PrivateRoute>
+                  }
+                />
+                
+                {/* Public user profiles */}
+                <Route
+                  path="/@:username"
+                  element={<PublicProfile />}
+                />
+                
+                {/* Auth routes */}
                 <Route
                   path="/login"
                   element={
@@ -55,19 +91,12 @@ const App: React.FC = () => {
                     </PublicRoute>
                   }
                 />
-                <Route
-                  path="/dashboard"
-                  element={
-                    <PrivateRoute>
-                      <Dashboard />
-                    </PrivateRoute>
-                  }
-                />
-                <Route
-                  path="/@:username"
-                  element={<PublicProfile />}
-                />
-                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+                
+                {/* Legacy dashboard route - redirect to home */}
+                <Route path="/dashboard" element={<Navigate to="/" replace />} />
+                
+                {/* Catch all - redirect to home */}
+                <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
               
               <Toaster

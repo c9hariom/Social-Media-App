@@ -29,8 +29,14 @@ const ProfileImage: React.FC<ProfileImageProps> = ({
   // Fallback image
   const fallbackUrl = 'https://via.placeholder.com/150?text=' + (alt.charAt(0).toUpperCase() || 'U');
 
-  // Use the src directly (like PostFeed does)
-  const imageUrl = src || fallbackUrl;
+  // Use the src directly (like PostFeed does) and add cache busting for profile pictures
+  let imageUrl = src || fallbackUrl;
+  
+  // Add cache busting for profile pictures to ensure they update immediately
+  if (src && !imageError && src.includes('/uploads/profile_images/')) {
+    const separator = src.includes('?') ? '&' : '?';
+    imageUrl = `${src}${separator}t=${Date.now()}`;
+  }
 
   console.log('ProfileImage Debug:', {
     originalSrc: src,

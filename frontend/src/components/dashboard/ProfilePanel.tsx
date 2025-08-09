@@ -116,7 +116,7 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user }) => {
 
   // Handle profile click
   const handleProfileClick = (username: string) => {
-    navigate(`/profile/${username}`);
+    navigate(`/@${username}`);
   };
 
   // Infinite scroll handler for suggestions

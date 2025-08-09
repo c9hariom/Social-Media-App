@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { Bell, Menu, X } from 'lucide-react';
 import { User } from '../../types';
 
@@ -18,6 +19,7 @@ const Header: React.FC<HeaderProps> = ({
   sidebarOpen = false,
   isMobile = false 
 }) => {
+  const navigate = useNavigate();
   return (
     <motion.header
       initial={{ y: -20, opacity: 0 }}

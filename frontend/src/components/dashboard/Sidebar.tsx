@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   Home, 
   User, 
@@ -33,6 +34,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   isMobile = false,
   onClose 
 }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
   const activityTypes = [
     { id: 'music', label: 'Music', icon: Music, color: 'bg-purple-500' },
     { id: 'video', label: 'Video', icon: Video, color: 'bg-red-500' },
@@ -44,15 +47,29 @@ const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const navigationItems = [
-    { id: 'home', label: 'Home', icon: Home },
-    { id: 'profile', label: 'Profile', icon: User },
-    { id: 'search', label: 'Search', icon: Search },
+    { id: 'home', label: 'Home', icon: Home, path: '/' },
+    { id: 'profile', label: 'Profile', icon: User, path: '/profile' },
+    { id: 'search', label: 'Search', icon: Search, path: '/search' },
   ];
 
-  const handleTabClick = (tabId: string) => {
-    onTabChange(tabId);
+  const handleTabClick = (item: { id: string; path: string }) => {
+    navigate(item.path);
     if (isMobile && onClose) {
       onClose();
+    }
+  };
+
+  // Determine active tab based on current location
+  const getCurrentTab = () => {
+    switch (location.pathname) {
+      case '/':
+        return 'home';
+      case '/profile':
+        return 'profile';
+      case '/search':
+        return 'search';
+      default:
+        return activeTab;
     }
   };
 
@@ -64,9 +81,9 @@ const Sidebar: React.FC<SidebarProps> = ({
           <motion.button
             key={item.id}
             whileHover={{ x: 5 }}
-            onClick={() => handleTabClick(item.id)}
+            onClick={() => handleTabClick(item)}
             className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
-              activeTab === item.id
+              getCurrentTab() === item.id
                 ? 'bg-blue-50 text-blue-700 border border-blue-200'
                 : 'text-gray-600 hover:bg-gray-50'
             }`}

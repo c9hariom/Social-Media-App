@@ -71,7 +71,7 @@ class UserResponse(UserBase):
     followers_count: int
     following_count: int
     posts_count: int
-    created_at: datetime
+    created_at: str  # Changed to string for consistent JSON serialization
     birth_date: Optional[str] = None  # Override to be string instead of datetime
     is_following: Optional[bool] = None
     is_followed_by: Optional[bool] = None
