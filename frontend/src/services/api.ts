@@ -30,9 +30,18 @@ class ApiService {
     this.api.interceptors.response.use(
       (response) => response,
       async (error) => {
-        // If 401 error, simply logout and redirect to login
+        // If 401 error, only redirect to login if we're not on a public page
         if (error.response?.status === 401) {
-          this.handleAuthFailure();
+          const currentPath = window.location.pathname;
+          const isPublicPage = currentPath.startsWith('/post/') || 
+                              currentPath.startsWith('/user/') || 
+                              currentPath === '/login' || 
+                              currentPath === '/register';
+          
+          // Only redirect to login if we're not on a public page
+          if (!isPublicPage) {
+            this.handleAuthFailure();
+          }
         }
         return Promise.reject(error);
       }
@@ -40,8 +49,17 @@ class ApiService {
   }
 
   private handleAuthFailure() {
-    // Clear user data
+    // Clear all possible auth-related localStorage keys
     localStorage.removeItem('user');
+    localStorage.removeItem('auth-storage'); // Zustand persist key
+    localStorage.removeItem('auth'); // Alternative key
+    
+    // Clear all auth-related data
+    Object.keys(localStorage).forEach(key => {
+      if (key.includes('auth') || key.includes('user')) {
+        localStorage.removeItem(key);
+      }
+    });
     
     // Redirect to login
     if (typeof window !== 'undefined') {

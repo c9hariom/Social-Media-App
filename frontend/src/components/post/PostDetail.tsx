@@ -68,6 +68,13 @@ const PostDetail: React.FC = () => {
   const handleLike = async () => {
     if (!post) return;
     
+    // Redirect to login if not authenticated
+    if (!user) {
+      toast.error('Please login to like posts');
+      navigate('/login');
+      return;
+    }
+    
     try {
       if (post.is_liked) {
         await apiService.unlikePost(post.id);
@@ -86,6 +93,13 @@ const PostDetail: React.FC = () => {
 
   const handleDeletePost = async () => {
     if (!post) return;
+    
+    // Redirect to login if not authenticated
+    if (!user) {
+      toast.error('Please login to delete posts');
+      navigate('/login');
+      return;
+    }
     
     if (!window.confirm('Are you sure you want to delete this post?')) {
       return;
@@ -171,6 +185,16 @@ const PostDetail: React.FC = () => {
 
   const isOwnPost = () => {
     return post?.user_id === user?.id;
+  };
+
+  const handleComment = () => {
+    if (!user) {
+      toast.error('Please login to comment on posts');
+      navigate('/login');
+      return;
+    }
+    // TODO: Implement comment functionality
+    toast.success('Comment functionality coming soon');
   };
 
   if (isLoading) {
@@ -393,7 +417,10 @@ const PostDetail: React.FC = () => {
                 <span className="font-medium">{post.likes_count}</span>
               </button>
               
-              <button className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors">
+              <button 
+                onClick={handleComment}
+                className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors"
+              >
                 <MessageCircle className="w-5 h-5" />
                 <span>Comment</span>
               </button>

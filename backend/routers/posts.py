@@ -120,7 +120,11 @@ async def get_posts(
     post_responses = []
     for post in posts:
         user = user_map.get(str(post["user_id"]), {})
-        is_liked = current_user and current_user["_id"] in post.get("likes", [])
+        # Ensure is_liked is always a boolean
+        if current_user is None:
+            is_liked = False
+        else:
+            is_liked = current_user["_id"] in post.get("likes", [])
         
         # Convert profile picture URL to correct absolute URL with /api prefix
         profile_picture = user.get("profile_picture", "")
@@ -280,27 +284,61 @@ async def get_post(
         )
     
     # Get user info
-    user = await db.users.find_one({"_id": post["user_id"]})
-    is_liked = current_user and current_user["_id"] in post.get("likes", [])
+    try:
+        user = await db.users.find_one({"_id": post["user_id"]})
+        if not user:
+            print(f"Warning: User not found for post {post_id}, user_id: {post['user_id']}")
+            # Use default values if user not found
+            user = {
+                "username": "unknown",
+                "full_name": "Unknown User",
+                "profile_picture": ""
+            }
+    except Exception as e:
+        print(f"Error fetching user for post {post_id}: {e}")
+        user = {
+            "username": "unknown", 
+            "full_name": "Unknown User",
+            "profile_picture": ""
+        }
     
-    return PostResponse(
-        id=str(post["_id"]),
-        user_id=str(post["user_id"]),
-        username=user.get("username", ""),
-        full_name=user.get("full_name", ""),
-        profile_picture=user.get("profile_picture", ""),
-        content=post["content"],
-        media_url=post.get("media_url", ""),
-        media_type=post.get("media_type", ""),
-        location=post.get("location", ""),
-        tags=post.get("tags", []),
-        is_public=post.get("is_public", True),
-        likes_count=len(post.get("likes", [])),
-        comments_count=len(post.get("comments", [])),
-        is_liked=is_liked,
-        created_at=post["created_at"],
-        updated_at=post["updated_at"]
-    )
+    try:
+        # Ensure is_liked is always a boolean
+        if current_user is None:
+            is_liked = False
+        else:
+            is_liked = current_user["_id"] in post.get("likes", [])
+    except Exception as e:
+        print(f"Error checking likes for post {post_id}: {e}")
+        is_liked = False
+    
+    try:
+        return PostResponse(
+            id=str(post["_id"]),
+            user_id=str(post["user_id"]),
+            username=user.get("username", "unknown"),
+            full_name=user.get("full_name", "Unknown User"),
+            profile_picture=user.get("profile_picture", ""),
+            content=post.get("content", ""),
+            media_url=post.get("media_url", ""),
+            media_type=post.get("media_type", ""),
+            location=post.get("location", ""),
+            tags=post.get("tags", []),
+            is_public=post.get("is_public", True),
+            likes_count=len(post.get("likes", [])),
+            comments_count=len(post.get("comments", [])),
+            is_liked=is_liked,
+            created_at=post.get("created_at"),
+            updated_at=post.get("updated_at")
+        )
+    except Exception as e:
+        print(f"Error creating PostResponse for post {post_id}: {e}")
+        print(f"Post data: {post}")
+        print(f"User data: {user}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error processing post data: {str(e)}"
+        )
 
 @router.put("/{post_id}", response_model=PostResponse)
 async def update_post(

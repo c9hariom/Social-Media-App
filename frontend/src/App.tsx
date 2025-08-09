@@ -9,6 +9,7 @@ import LoginForm from './components/auth/LoginForm';
 import RegisterForm from './components/auth/RegisterForm';
 import Dashboard from './components/dashboard/Dashboard';
 import PublicProfile from './components/profile/PublicProfile';
+import PublicPostView from './components/post/PublicPostView';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -96,14 +97,10 @@ const App: React.FC = () => {
                   }
                 />
                 
-                {/* Individual post view */}
+                {/* Individual post view - Public access */}
                 <Route
                   path="/post/:postId"
-                  element={
-                    <PrivateRoute>
-                      <Dashboard activeTab="post" />
-                    </PrivateRoute>
-                  }
+                  element={<PublicPostView />}
                 />
                 
                 {/* Public user profiles */}
