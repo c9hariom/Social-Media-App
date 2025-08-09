@@ -155,6 +155,101 @@ async def get_posts(
     print(f"Backend: Returning {len(post_responses)} posts")
     return post_responses
 
+@router.get("/user/{user_id}", response_model=List[PostResponse])
+async def get_user_posts(
+    user_id: str,
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    current_user: Optional[dict] = Depends(get_current_user_optional)
+):
+    """Get posts by a specific user."""
+    db = get_database()
+    
+    try:
+        # Verify the user exists
+        target_user = await db.users.find_one({"_id": ObjectId(user_id)})
+        if not target_user:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found"
+            )
+        
+        skip = (page - 1) * limit
+        
+        # Get posts by this user
+        posts_cursor = db.posts.find({"user_id": ObjectId(user_id)}).sort("created_at", -1).skip(skip).limit(limit)
+        posts = await posts_cursor.to_list(length=limit)
+        
+        if not posts:
+            return []
+        
+        # Get all unique user IDs from posts
+        user_ids = list(set([str(post["user_id"]) for post in posts]))
+        users_cursor = db.users.find({"_id": {"$in": [ObjectId(uid) for uid in user_ids]}})
+        users = await users_cursor.to_list(length=len(user_ids))
+        
+        # Create user lookup dictionary
+        users_dict = {}
+        for user in users:
+            profile_picture = user.get("profile_picture", "")
+            if profile_picture:
+                if profile_picture.startswith('http://localhost:8000/uploads/'):
+                    profile_picture = profile_picture.replace('http://localhost:8000/uploads/', 'http://localhost:8000/api/uploads/')
+                elif not profile_picture.startswith('http'):
+                    base_url = "http://localhost:8000/api"
+                    profile_picture = f"{base_url}{profile_picture}"
+            
+            users_dict[str(user["_id"])] = {
+                "id": str(user["_id"]),
+                "username": user["username"],
+                "full_name": user["full_name"],
+                "profile_picture": profile_picture,
+                "is_verified": user.get("is_verified", False)
+            }
+        
+        # Build response
+        post_responses = []
+        for post in posts:
+            user_id_str = str(post["user_id"])
+            user_info = users_dict.get(user_id_str, {})
+            
+            # Check if current user liked this post
+            is_liked = False
+            if current_user and "likes" in post:
+                is_liked = ObjectId(current_user["_id"]) in post["likes"]
+            
+            # Convert media URLs
+            media_url = post.get("media_url", "")
+            if media_url and not media_url.startswith('http'):
+                base_url = "http://localhost:8000/api"
+                media_url = f"{base_url}{media_url}"
+            
+            post_responses.append(PostResponse(
+                id=str(post["_id"]),
+                content=post["content"],
+                media_url=media_url,
+                media_type=post.get("media_type"),
+                user_id=user_id_str,
+                username=user_info.get("username", "unknown"),
+                full_name=user_info.get("full_name", "Unknown User"),
+                profile_picture=user_info.get("profile_picture", ""),
+                is_verified=user_info.get("is_verified", False),
+                likes_count=len(post.get("likes", [])),
+                comments_count=len(post.get("comments", [])),
+                is_liked=is_liked,
+                created_at=post["created_at"],
+                updated_at=post["updated_at"]
+            ))
+        
+        return post_responses
+        
+    except Exception as e:
+        print(f"Error getting user posts: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get user posts"
+        )
+
 @router.get("/{post_id}", response_model=PostResponse)
 async def get_post(
     post_id: str,

@@ -7,8 +7,13 @@ import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { User as UserType } from '../../types';
 
-const SearchUsers: React.FC = () => {
-  const [searchTerm, setSearchTerm] = useState('');
+interface SearchUsersProps {
+  searchQuery?: string;
+  hideSearchInput?: boolean;
+}
+
+const SearchUsers: React.FC<SearchUsersProps> = ({ searchQuery, hideSearchInput = false }) => {
+  const [searchTerm, setSearchTerm] = useState(searchQuery || '');
   const [users, setUsers] = useState<UserType[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -16,6 +21,13 @@ const SearchUsers: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(0);
   const { user } = useAuthStore();
   const navigate = useNavigate();
+
+  // Update search term when searchQuery prop changes
+  useEffect(() => {
+    if (searchQuery !== undefined) {
+      setSearchTerm(searchQuery);
+    }
+  }, [searchQuery]);
 
   const searchUsers = async (query: string, page: number = 0, append: boolean = false) => {
     if (!query.trim()) {
@@ -97,19 +109,23 @@ const SearchUsers: React.FC = () => {
       animate={{ opacity: 1, y: 0 }}
       className="bg-white rounded-xl shadow-lg p-6"
     >
-      <h3 className="text-lg font-semibold text-gray-800 mb-4">Search Users</h3>
-      
-      {/* Search Input */}
-      <div className="relative mb-6">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-        <input
-          type="text"
-          placeholder="Search users..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-        />
-      </div>
+      {!hideSearchInput && (
+        <>
+          <h3 className="text-lg font-semibold text-gray-800 mb-4">Search Users</h3>
+          
+          {/* Search Input */}
+          <div className="relative mb-6">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+            <input
+              type="text"
+              placeholder="Search users..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+          </div>
+        </>
+      )}
 
       {/* Loading State */}
       {isLoading && (

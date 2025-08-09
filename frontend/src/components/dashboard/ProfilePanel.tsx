@@ -47,6 +47,7 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user }) => {
     setIsLoadingFollowing(true);
     try {
       const following = await apiService.getFollowing();
+      console.log('ProfilePanel: Following users loaded:', following);
       setFollowingUsers(following);
     } catch (error) {
       console.error('Failed to load following users:', error);
@@ -83,7 +84,7 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user }) => {
     }
   }, [user]);
 
-  // Load data when tab changes
+  // Load data when tab changes or component mounts
   useEffect(() => {
     if (activeTab === 'following') {
       loadFollowingUsers();
@@ -91,6 +92,13 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user }) => {
       loadSuggestionUsers(1, false);
     }
   }, [activeTab, loadFollowingUsers, loadSuggestionUsers]);
+
+  // Always load following users for compact view display
+  useEffect(() => {
+    if (user) {
+      loadFollowingUsers();
+    }
+  }, [user, loadFollowingUsers]);
 
   // Handle follow/unfollow
   const handleFollowToggle = async (userId: string, isFollowing: boolean) => {
@@ -267,11 +275,6 @@ const ProfilePanel: React.FC<ProfilePanelProps> = ({ user }) => {
                     <p className="text-xs text-gray-600 truncate">
                       @{suggestionUser.username}
                     </p>
-                    {suggestionUser.bio && (
-                      <p className="text-xs text-gray-500 truncate mt-1">
-                        {suggestionUser.bio}
-                      </p>
-                    )}
                   </div>
                   <button
                     onClick={() => handleFollowToggle(suggestionUser.id, suggestionUser.is_following || false)}

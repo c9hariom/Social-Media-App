@@ -49,11 +49,21 @@ const PublicProfile: React.FC = () => {
       setFollowingCount(userData.following_count || 0);
       setPostsCount(userData.posts_count || 0);
 
-      // Fetch user's posts
-      const userPosts = await apiService.getUserPosts(userData.id);
-      setPosts(userPosts);
+      // Try to fetch user's posts, but don't fail if endpoint doesn't exist
+      try {
+        const userPosts = await apiService.getUserPosts(userData.id);
+        setPosts(userPosts);
+      } catch (postsError) {
+        console.log('User posts endpoint not available, skipping posts fetch');
+        setPosts([]);
+      }
     } catch (error: any) {
-      toast.error('User not found');
+      console.error('Error fetching user profile:', error);
+      if (error.response?.status === 404) {
+        toast.error('User not found');
+      } else {
+        toast.error('Failed to load user profile');
+      }
       navigate('/');
     } finally {
       setIsLoading(false);

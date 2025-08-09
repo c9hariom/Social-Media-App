@@ -12,6 +12,9 @@ import Header from './Header';
 import MobileProfileBar from './MobileProfileBar';
 import Sidebar from './Sidebar';
 import ProfilePanel from './ProfilePanel';
+import MobileBottomNav from '../common/MobileBottomNav';
+import MobileSearchView from './MobileSearchView';
+import MobileSuggestionsView from './MobileSuggestionsView';
 
 interface DashboardProps {
   activeTab?: string;
@@ -53,6 +56,23 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         return <Profile />;
       case 'search':
         return <SearchUsers />;
+      case 'suggestions':
+        return <ProfilePanel user={user} />;
+      default:
+        return <PostFeed />;
+    }
+  };
+
+  const renderMobileContent = () => {
+    switch (activeTab) {
+      case 'home':
+        return <PostFeed />;
+      case 'profile':
+        return <Profile />;
+      case 'search':
+        return <MobileSearchView />;
+      case 'suggestions':
+        return <MobileSuggestionsView />;
       default:
         return <PostFeed />;
     }
@@ -60,17 +80,21 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Mobile Header */}
-      <Header 
-        user={user}
-        onHomeClick={handleHomeClick}
-        onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
-        sidebarOpen={sidebarOpen}
-        isMobile={true}
-      />
+      {/* Mobile Header - Hidden on search and suggestions for full-screen experience */}
+      {activeTab !== 'search' && activeTab !== 'suggestions' && (
+        <Header 
+          user={user}
+          onHomeClick={handleHomeClick}
+          onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
+          sidebarOpen={sidebarOpen}
+          isMobile={true}
+        />
+      )}
 
-      {/* Mobile Profile Bar */}
-      <MobileProfileBar user={user} />
+      {/* Mobile Profile Bar - Hidden on main tabs for clean experience */}
+      {activeTab !== 'home' && activeTab !== 'search' && activeTab !== 'suggestions' && activeTab !== 'profile' && (
+        <MobileProfileBar user={user} />
+      )}
 
       {/* Desktop Header */}
       <Header 
@@ -114,7 +138,7 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
             initial={{ x: 20, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             transition={{ delay: 0.3 }}
-            className="w-80 bg-white shadow-sm border-l border-gray-200 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto"
+            className="w-72 bg-white shadow-sm border-l border-gray-200 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto"
           >
             <ProfilePanel user={user} />
           </motion.aside>
@@ -183,23 +207,40 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
         <motion.main
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="min-h-screen"
+          transition={{ duration: 0.3 }}
+          className="min-h-screen pb-20" // Add padding bottom for mobile nav
         >
-          <div className="p-4">
-            {renderContent()}
-          </div>
+          {activeTab === 'search' || activeTab === 'suggestions' ? (
+            // Full screen mobile views
+            <div className="h-screen">
+              {renderMobileContent()}
+            </div>
+          ) : (
+            // Regular content with padding
+            <div className="p-4">
+              {renderMobileContent()}
+            </div>
+          )}
         </motion.main>
+
+        {/* Mobile Bottom Navigation - Always visible on mobile */}
+        <div className="lg:hidden">
+          <MobileBottomNav
+            activeTab={activeTab as 'home' | 'search' | 'create' | 'suggestions' | 'profile'}
+            onTabChange={(tab) => setActiveTab(tab)}
+            onCreatePost={handleCreatePost}
+          />
+        </div>
       </div>
 
-      {/* Always Visible Floating Action Button */}
+      {/* Desktop Floating Action Button (hidden on mobile) */}
       <motion.button
         initial={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         onClick={handleCreatePost}
-        className="fixed bottom-6 right-6 w-16 h-16 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-full shadow-lg flex items-center justify-center transition-all duration-200 z-50"
+        className="fixed bottom-6 right-6 w-16 h-16 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-full shadow-lg items-center justify-center transition-all duration-200 z-40 hidden lg:flex"
       >
         <Plus className="w-8 h-8" />
       </motion.button>
