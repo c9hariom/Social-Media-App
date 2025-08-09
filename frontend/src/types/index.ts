@@ -131,6 +131,26 @@ export interface ApiResponse<T> {
   error?: string;
 }
 
+export interface Comment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  username: string;
+  full_name: string;
+  profile_picture?: string;
+  content: string;
+  parent_id?: string;
+  replies_count: number;
+  likes_count: number;
+  is_liked: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateCommentForm {
+  content: string;
+}
+
 export interface PaginatedResponse<T> {
   data: T[];
   total: number;

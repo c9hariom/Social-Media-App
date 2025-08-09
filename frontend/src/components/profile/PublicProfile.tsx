@@ -486,7 +486,7 @@ const PublicProfile: React.FC = () => {
                       <span className="text-sm">{post.likes_count}</span>
                     </button>
                     <button
-                      onClick={() => requireAuth(() => console.log('Comment on post:', post.id))}
+                      onClick={() => navigate(`/post/${post.id}`)}
                       className="flex items-center space-x-1 hover:text-blue-500 transition-colors"
                     >
                       <MessageCircle className="w-4 h-4" />
@@ -643,10 +643,13 @@ const PublicProfile: React.FC = () => {
                               <Heart className="w-4 h-4" />
                               <span className="text-sm">{post.likes_count}</span>
                             </div>
-                            <div className="flex items-center space-x-1">
+                            <button
+                              onClick={() => navigate(`/post/${post.id}`)}
+                              className="flex items-center space-x-1 hover:text-blue-500 transition-colors"
+                            >
                               <MessageCircle className="w-4 h-4" />
                               <span className="text-sm">{post.comments_count}</span>
-                            </div>
+                            </button>
                                 <button
                                   onClick={() => handleSharePost(post)}
                                   className="flex items-center space-x-1 hover:text-green-500 transition-colors"
@@ -654,10 +657,10 @@ const PublicProfile: React.FC = () => {
                               <Share2 className="w-4 h-4" />
                               <span className="text-sm">Share</span>
                                 </button>
-                              </div>
+                            </div>
                               <div className="text-xs text-gray-500">
                                 {new Date(post.created_at).toLocaleDateString()}
-                              </div>
+                          </div>
                         </div>
                       </motion.div>
                     ))}

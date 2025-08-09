@@ -7,6 +7,7 @@ import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { Post } from '../../types';
 import { getMediaUrl } from '../../utils/mediaUtils';
+import InstagramCommentSection from '../common/InstagramCommentSection';
 
 const PostDetail: React.FC = () => {
   const { postId } = useParams<{ postId: string }>();
@@ -444,11 +445,11 @@ const PostDetail: React.FC = () => {
               </button>
               
               <button 
-                onClick={handleComment}
-                className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors"
+                className="flex items-center space-x-2 text-gray-400 cursor-default"
+                title="Comments are shown below"
               >
                 <MessageCircle className="w-5 h-5" />
-                <span>Comment</span>
+                <span className="font-medium">{post.comments_count}</span>
               </button>
               
               <button 
@@ -461,6 +462,13 @@ const PostDetail: React.FC = () => {
             </div>
           </div>
         </motion.div>
+        
+        {/* Comment Section */}
+        {post && (
+          <div className="bg-white">
+            <InstagramCommentSection postId={post.id} isOnPostDetailPage={true} />
+          </div>
+        )}
       </div>
 
       {/* Image Modal */}

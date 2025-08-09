@@ -41,6 +41,7 @@ async def create_post(
         "is_public": post_data.is_public,
         "likes": [],
         "comments": [],
+        "comments_count": 0,
         "created_at": datetime.utcnow(),
         "updated_at": datetime.utcnow()
     }
@@ -65,7 +66,7 @@ async def create_post(
         tags=post_doc["tags"],
         is_public=post_doc["is_public"],
         likes_count=len(post_doc["likes"]),
-        comments_count=len(post_doc["comments"]),
+        comments_count=post_doc.get("comments_count", 0),
         is_liked=False,
         created_at=post_doc["created_at"],
         updated_at=post_doc["updated_at"]
@@ -150,7 +151,7 @@ async def get_posts(
             tags=post.get("tags", []),
             is_public=post.get("is_public", True),
             likes_count=len(post.get("likes", [])),
-            comments_count=len(post.get("comments", [])),
+            comments_count=post.get("comments_count", 0),
             is_liked=is_liked,
             created_at=post["created_at"],
             updated_at=post["updated_at"]
@@ -239,7 +240,7 @@ async def get_user_posts(
                 profile_picture=user_info.get("profile_picture", ""),
                 is_verified=user_info.get("is_verified", False),
                 likes_count=len(post.get("likes", [])),
-                comments_count=len(post.get("comments", [])),
+                comments_count=post.get("comments_count", 0),
                 is_liked=is_liked,
                 created_at=post["created_at"],
                 updated_at=post["updated_at"]
@@ -326,7 +327,7 @@ async def get_post(
             tags=post.get("tags", []),
             is_public=post.get("is_public", True),
             likes_count=len(post.get("likes", [])),
-            comments_count=len(post.get("comments", [])),
+            comments_count=post.get("comments_count", 0),
             is_liked=is_liked,
             created_at=post.get("created_at"),
             updated_at=post.get("updated_at")
@@ -416,7 +417,7 @@ async def update_post(
         tags=updated_post.get("tags", []),
         is_public=updated_post.get("is_public", True),
         likes_count=len(updated_post.get("likes", [])),
-        comments_count=len(updated_post.get("comments", [])),
+        comments_count=updated_post.get("comments_count", 0),
         is_liked=False,
         created_at=updated_post["created_at"],
         updated_at=updated_post["updated_at"]

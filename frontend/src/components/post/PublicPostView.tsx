@@ -8,6 +8,7 @@ import { useAuthStore } from '../../store/auth';
 import { Post } from '../../types';
 import { getMediaUrl } from '../../utils/mediaUtils';
 import { updateMetaTags, generatePostMetaData, resetMetaTags } from '../../utils/metaUtils';
+import InstagramCommentSection from '../common/InstagramCommentSection';
 import Header from '../dashboard/Header';
 import Sidebar from '../dashboard/Sidebar';
 import ProfilePanel from '../dashboard/ProfilePanel';
@@ -509,12 +510,12 @@ const PublicPostView: React.FC = () => {
                     <span className="font-medium">{post.likes_count}</span>
                   </button>
                   
-                  <button 
-                    onClick={handleComment}
-                    className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors"
+                  <button
+                    className="flex items-center space-x-2 text-gray-400 cursor-default"
+                    title="Comments are shown below"
                   >
                     <MessageCircle className="w-5 h-5" />
-                    <span>Comment</span>
+                    <span className="font-medium">{post.comments_count}</span>
                   </button>
                   
                   <button 
@@ -527,6 +528,13 @@ const PublicPostView: React.FC = () => {
                 </div>
               </div>
             </motion.div>
+            
+            {/* Comment Section */}
+            {post && (
+              <div className="bg-white">
+                <InstagramCommentSection postId={post.id} isOnPostDetailPage={true} />
+              </div>
+            )}
           </div>
         </div>
       </div>

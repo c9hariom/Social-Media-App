@@ -460,7 +460,10 @@ const PostFeed: React.FC = () => {
                   <span className="text-sm">{post.likes_count}</span>
                 </button>
                 
-                <button className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors">
+                <button 
+                  onClick={() => navigate(`/post/${post.id}`)}
+                  className="flex items-center space-x-2 text-gray-400 hover:text-blue-500 transition-colors"
+                >
                   <MessageCircle className="w-5 h-5" />
                   <span className="text-sm">{post.comments_count}</span>
                 </button>

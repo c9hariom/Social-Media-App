@@ -8,6 +8,7 @@ import {
   RegisterForm, 
   CreatePostForm, 
   CreateStoryForm,
+  Comment,
   ApiResponse 
 } from '../types';
 
@@ -315,6 +316,45 @@ class ApiService {
   async markMessagesRead(userId: string): Promise<any> {
     const response = await this.api.put(`/chat/mark-read/${userId}`);
     return response.data;
+  }
+
+  // Comment endpoints
+  async getComments(postId: string, page: number = 1, limit: number = 20): Promise<Comment[]> {
+    const skip = (page - 1) * limit;
+    const response = await this.api.get(`/comments/${postId}?skip=${skip}&limit=${limit}`);
+    return response.data;
+  }
+
+  async createComment(postId: string, content: string, parentId?: string): Promise<Comment> {
+    const response = await this.api.post(`/comments/${postId}`, { 
+      content, 
+      parent_id: parentId 
+    });
+    return response.data;
+  }
+
+  async getCommentReplies(commentId: string, page: number = 1, limit: number = 20): Promise<Comment[]> {
+    const skip = (page - 1) * limit;
+    const response = await this.api.get(`/comments/${commentId}/replies?skip=${skip}&limit=${limit}`);
+    return response.data;
+  }
+
+  async updateComment(commentId: string, content: string): Promise<Comment> {
+    const response = await this.api.put(`/comments/${commentId}`, { content });
+    return response.data;
+  }
+
+  async deleteComment(commentId: string): Promise<void> {
+    const response = await this.api.delete(`/comments/${commentId}`);
+    return response.data;
+  }
+
+  async likeComment(commentId: string): Promise<void> {
+    await this.api.post(`/comments/${commentId}/like`);
+  }
+
+  async unlikeComment(commentId: string): Promise<void> {
+    await this.api.delete(`/comments/${commentId}/like`);
   }
 }
 

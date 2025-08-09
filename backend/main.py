@@ -97,6 +97,10 @@ app.include_router(posts.router, prefix="/api")
 app.include_router(stories.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 
+# Import and include comment router
+from routers import comments
+app.include_router(comments.router, prefix="/api")
+
 @app.get("/test-search")
 async def test_search_endpoint(search: str):
     """Test search endpoint without authentication."""
