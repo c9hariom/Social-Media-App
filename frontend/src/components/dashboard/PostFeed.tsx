@@ -7,12 +7,14 @@ import { useAuthStore } from '../../store/auth';
 import { useNavigate } from 'react-router-dom';
 import { Post } from '../../types';
 import { getMediaUrl } from '../../utils/mediaUtils';
+import ShareModal from '../common/ShareModal';
 
 const PostFeed: React.FC = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [openMenuPostId, setOpenMenuPostId] = useState<string | null>(null);
+  const [shareModalPost, setShareModalPost] = useState<Post | null>(null);
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
 
@@ -194,36 +196,38 @@ const PostFeed: React.FC = () => {
   };
 
   const handleSharePost = async (post: Post) => {
-    const shareUrl = `${window.location.origin}/post/${post.id}`;
-    const shareTitle = `${post.full_name} shared a post`;
-    const shareText = `Check out this post by ${post.full_name}: "${post.content.slice(0, 100)}${post.content.length > 100 ? '...' : ''}"`;
+    // Detect if on mobile device
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 768;
     
-    // Check if Web Share API is supported (mobile browsers)
-    if (navigator.share) {
+    if (isMobile && 'share' in navigator && navigator.share) {
+      // Use native share on mobile
+      const shareUrl = `${window.location.origin}/post/${post.id}`;
+      const shareTitle = `${post.full_name} on SocialApp`;
+      const postPreview = post.content.length > 150 ? 
+        post.content.slice(0, 150) + '...' : 
+        post.content;
+      const shareText = `📝 "${postPreview}"\n\n👤 By ${post.full_name} (@${post.username})\n💬 ${post.comments_count} comments • ❤️ ${post.likes_count} likes\n\n🔗 Read more:`;
+      
       try {
+        // Try sharing with just text and URL combined (more reliable)
+        const fullShareText = `${shareText}\n\n${shareUrl}`;
+        
         await navigator.share({
           title: shareTitle,
-          text: shareText,
-          url: shareUrl,
+          text: fullShareText,
         });
         toast.success('Post shared successfully!');
       } catch (error) {
-        // User cancelled sharing or error occurred
         if ((error as Error).name !== 'AbortError') {
           // Fallback to clipboard
-          await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-          toast.success('Post link copied to clipboard!');
+          const clipboardText = `${shareText}\n${shareUrl}${post.media_url ? `\n\n📸 Image: ${window.location.origin}${getMediaUrl(post.media_url)}` : ''}`;
+          await navigator.clipboard.writeText(clipboardText);
+          toast.success('Rich post content copied to clipboard!');
         }
       }
     } else {
-      // Fallback for desktop browsers
-      try {
-        await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-        toast.success('Post link copied to clipboard!');
-      } catch (error) {
-        // If clipboard API fails, show the link
-        toast.error('Unable to copy. Share this link: ' + shareUrl);
-      }
+      // Show rich share modal on desktop
+      setShareModalPost(post);
     }
     
     setOpenMenuPostId(null);
@@ -495,6 +499,15 @@ const PostFeed: React.FC = () => {
             />
           </div>
         </div>
+      )}
+
+      {/* Share Modal */}
+      {shareModalPost && (
+        <ShareModal
+          isOpen={!!shareModalPost}
+          onClose={() => setShareModalPost(null)}
+          post={shareModalPost}
+        />
       )}
     </>
   );

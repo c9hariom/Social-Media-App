@@ -7,6 +7,7 @@ import { apiService } from '../../services/api';
 import { useAuthStore } from '../../store/auth';
 import { Post } from '../../types';
 import { getMediaUrl } from '../../utils/mediaUtils';
+import { updateMetaTags, generatePostMetaData, resetMetaTags } from '../../utils/metaUtils';
 import Header from '../dashboard/Header';
 import Sidebar from '../dashboard/Sidebar';
 import ProfilePanel from '../dashboard/ProfilePanel';
@@ -28,7 +29,20 @@ const PublicPostView: React.FC = () => {
     if (postId) {
       fetchPost(postId);
     }
+    
+    // Cleanup meta tags when component unmounts
+    return () => {
+      resetMetaTags();
+    };
   }, [postId]);
+
+  // Update meta tags when post loads
+  useEffect(() => {
+    if (post) {
+      const metaData = generatePostMetaData(post);
+      updateMetaTags(metaData);
+    }
+  }, [post]);
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -151,27 +165,55 @@ const PublicPostView: React.FC = () => {
     if (!post) return;
     
     const shareUrl = `${window.location.origin}/post/${post.id}`;
-    const shareTitle = `${post.full_name} shared a post`;
-    const shareText = `Check out this post by ${post.full_name}: "${post.content.slice(0, 100)}${post.content.length > 100 ? '...' : ''}"`;
+    const shareTitle = `${post.full_name} on SocialApp`;
     
-    if (navigator.share) {
+    // Create rich description with post preview
+    const postPreview = post.content.length > 150 ? 
+      post.content.slice(0, 150) + '...' : 
+      post.content;
+    
+    const shareText = `📝 "${postPreview}"\n\n👤 By ${post.full_name} (@${post.username})\n💬 ${post.comments_count} comments • ❤️ ${post.likes_count} likes\n\n🔗 Read more:`;
+    
+    // For rich sharing with image metadata
+    const shareData: any = {
+      title: shareTitle,
+      text: shareText,
+      url: shareUrl,
+    };
+    
+    // Add image if available (for apps that support it)
+    if (post.media_url && post.media_type === 'image') {
+      shareData.files = [{
+        name: 'post-image.jpg',
+        type: 'image/jpeg',
+        // Note: files property is experimental and not widely supported
+      }];
+    }
+    
+    if ('share' in navigator && navigator.share) {
       try {
+        // Combine text and URL for more reliable sharing
+        const fullShareText = `${shareText}\n\n${shareUrl}`;
+        
         await navigator.share({
           title: shareTitle,
-          text: shareText,
-          url: shareUrl,
+          text: fullShareText,
         });
         toast.success('Post shared successfully!');
       } catch (error) {
         if ((error as Error).name !== 'AbortError') {
-          await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-          toast.success('Post link copied to clipboard!');
+          // Fallback to rich clipboard text
+          const clipboardText = `${shareText}\n${shareUrl}${post.media_url ? `\n\n📸 Image: ${window.location.origin}${getMediaUrl(post.media_url)}` : ''}`;
+          await navigator.clipboard.writeText(clipboardText);
+          toast.success('Rich post content copied to clipboard!');
         }
       }
     } else {
       try {
-        await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-        toast.success('Post link copied to clipboard!');
+        // Fallback for desktop browsers with rich content
+        const clipboardText = `${shareText}\n${shareUrl}${post.media_url ? `\n\n📸 Image: ${window.location.origin}${getMediaUrl(post.media_url)}` : ''}`;
+        await navigator.clipboard.writeText(clipboardText);
+        toast.success('Rich post content copied to clipboard!');
       } catch (error) {
         toast.error('Unable to copy. Share this link: ' + shareUrl);
       }

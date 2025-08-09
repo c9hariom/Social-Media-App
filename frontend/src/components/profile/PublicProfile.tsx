@@ -57,8 +57,8 @@ const PublicProfile: React.FC = () => {
 
       // Try to fetch user's posts, but don't fail if endpoint doesn't exist
       try {
-        const userPosts = await apiService.getUserPosts(userData.id);
-        setPosts(userPosts);
+      const userPosts = await apiService.getUserPosts(userData.id);
+      setPosts(userPosts);
       } catch (postsError) {
         console.log('User posts endpoint not available, skipping posts fetch');
         setPosts([]);
@@ -66,7 +66,7 @@ const PublicProfile: React.FC = () => {
     } catch (error: any) {
       console.error('Error fetching user profile:', error);
       if (error.response?.status === 404) {
-        toast.error('User not found');
+      toast.error('User not found');
       } else {
         toast.error('Failed to load user profile');
       }
@@ -157,31 +157,57 @@ const PublicProfile: React.FC = () => {
 
   const handleSharePost = async (post: Post) => {
     const shareUrl = `${window.location.origin}/post/${post.id}`;
-    const shareTitle = `${post.full_name} shared a post`;
-    const shareText = `Check out this post by ${post.full_name}: "${post.content.slice(0, 100)}${post.content.length > 100 ? '...' : ''}"`;
+    const shareTitle = `${post.full_name} on SocialApp`;
+    
+    // Create rich description with post preview
+    const postPreview = post.content.length > 150 ? 
+      post.content.slice(0, 150) + '...' : 
+      post.content;
+    
+    const shareText = `📝 "${postPreview}"\n\n👤 By ${post.full_name} (@${post.username})\n💬 ${post.comments_count} comments • ❤️ ${post.likes_count} likes\n\n🔗 Read more:`;
+    
+    // For rich sharing with image metadata
+    const shareData: any = {
+      title: shareTitle,
+      text: shareText,
+      url: shareUrl,
+    };
+    
+    // Add image if available (for apps that support it)
+    if (post.media_url && post.media_type === 'image') {
+      shareData.files = [{
+        name: 'post-image.jpg',
+        type: 'image/jpeg',
+        // Note: files property is experimental and not widely supported
+      }];
+    }
     
     // Check if Web Share API is supported (mobile browsers)
-    if (navigator.share) {
+    if ('share' in navigator && navigator.share) {
       try {
+        // Combine text and URL for more reliable sharing
+        const fullShareText = `${shareText}\n\n${shareUrl}`;
+        
         await navigator.share({
           title: shareTitle,
-          text: shareText,
-          url: shareUrl,
+          text: fullShareText,
         });
         toast.success('Post shared successfully!');
       } catch (error) {
         // User cancelled sharing or error occurred
         if ((error as Error).name !== 'AbortError') {
-          // Fallback to clipboard
-          await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-          toast.success('Post link copied to clipboard!');
+          // Fallback to rich clipboard text
+          const clipboardText = `${shareText}\n${shareUrl}${post.media_url ? `\n\n📸 Image: ${window.location.origin}${getMediaUrl(post.media_url)}` : ''}`;
+          await navigator.clipboard.writeText(clipboardText);
+          toast.success('Rich post content copied to clipboard!');
         }
       }
     } else {
-      // Fallback for desktop browsers
+      // Fallback for desktop browsers with rich content
       try {
-        await navigator.clipboard.writeText(`${shareText}\n\n${shareUrl}`);
-        toast.success('Post link copied to clipboard!');
+        const clipboardText = `${shareText}\n${shareUrl}${post.media_url ? `\n\n📸 Image: ${window.location.origin}${getMediaUrl(post.media_url)}` : ''}`;
+        await navigator.clipboard.writeText(clipboardText);
+        toast.success('Rich post content copied to clipboard!');
       } catch (error) {
         // If clipboard API fails, show the link
         toast.error('Unable to copy. Share this link: ' + shareUrl);
@@ -239,17 +265,17 @@ const PublicProfile: React.FC = () => {
         className="bg-white rounded-xl shadow-lg p-6"
       >
         <div className="flex items-center space-x-4 mb-6">
-          <button
+            <button
             onClick={() => navigate('/')}
-            className="p-2 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">@{user.username}</h1>
-            <p className="text-sm text-gray-600">Public Profile</p>
-          </div>
+              className="p-2 text-gray-600 hover:text-gray-900 rounded-lg hover:bg-gray-100"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div>
+              <h1 className="text-xl font-semibold text-gray-900">@{user.username}</h1>
+              <p className="text-sm text-gray-600">Public Profile</p>
         </div>
+      </div>
 
         {/* Profile Info */}
         <div className="flex flex-col space-y-6 max-w-4xl mx-auto">
@@ -258,7 +284,7 @@ const PublicProfile: React.FC = () => {
             <div className="flex-shrink-0">
               <img
                 src={user.profile_picture || 'https://via.placeholder.com/100'}
-                alt={user.full_name}
+                  alt={user.full_name}
                 className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-gray-200"
               />
             </div>
@@ -274,21 +300,21 @@ const PublicProfile: React.FC = () => {
                   </div>
                 )}
               </div>
-            </div>
-          </div>
-          
-          {/* Follow Button */}
-          {currentUser && currentUser.id !== user.id && (
+                </div>
+              </div>
+
+              {/* Follow Button */}
+              {currentUser && currentUser.id !== user.id && (
             <div className="flex justify-center">
-              <button
+                <button
                 onClick={() => requireAuth(handleFollow)}
                 disabled={isLoading}
                 className={`px-8 py-3 rounded-lg font-semibold text-base transition-colors ${
-                  isFollowing
+                    isFollowing
                     ? 'bg-gray-100 text-gray-800 hover:bg-gray-200'
-                    : 'bg-blue-600 text-white hover:bg-blue-700'
+                      : 'bg-blue-600 text-white hover:bg-blue-700'
                 } disabled:opacity-50 min-w-[120px]`}
-              >
+                >
                 <div className="flex items-center justify-center space-x-2">
                   {isFollowing ? (
                     <>
@@ -302,7 +328,7 @@ const PublicProfile: React.FC = () => {
                     </>
                   )}
                 </div>
-              </button>
+                </button>
             </div>
           )}
 
@@ -310,32 +336,32 @@ const PublicProfile: React.FC = () => {
           {user.bio && (
             <div className="text-center">
               <p className="text-gray-700 leading-relaxed text-base max-w-2xl mx-auto">{user.bio}</p>
-            </div>
-          )}
-
+                  </div>
+                )}
+                
           {/* User Details */}
           <div className="flex flex-wrap items-center justify-center gap-6 text-base text-gray-600">
-              {user.location && (
+                {user.location && (
                 <div className="flex items-center space-x-1">
-                  <MapPin className="w-4 h-4" />
+                    <MapPin className="w-4 h-4" />
                   <span>{user.location}</span>
-                </div>
-              )}
-              
-              {user.website && (
+                  </div>
+                )}
+                
+                {user.website && (
                 <div className="flex items-center space-x-1">
-                  <Globe className="w-4 h-4" />
-                  <a 
-                    href={user.website} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
+                    <Globe className="w-4 h-4" />
+                    <a 
+                      href={user.website} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
                     className="text-blue-600 hover:underline"
-                  >
-                    {user.website}
-                  </a>
-                </div>
-              )}
-              
+                    >
+                      {user.website}
+                    </a>
+                  </div>
+                )}
+                
               {user.birth_date && (
                 <div className="flex items-center space-x-1">
                   <Calendar className="w-4 h-4" />
@@ -525,17 +551,17 @@ const PublicProfile: React.FC = () => {
               </div>
             </div>
           </div>
-        </div>
+          </div>
 
         {/* Guest Layout - Centered content */}
         <div className="pt-16">
           <div className="max-w-6xl mx-auto px-4 py-8">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Posts Feed - Takes 2 columns on desktop */}
-              <div className="lg:col-span-2">
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
+          <div className="lg:col-span-2">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
                 >
                   <div className="bg-white rounded-xl shadow-lg p-6 w-full">
                     <div className="flex items-center space-x-4 mb-6">
@@ -551,95 +577,95 @@ const PublicProfile: React.FC = () => {
                       </div>
                     </div>
 
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                      Posts by {user.full_name}
-                    </h3>
-                    
-                    {posts.length === 0 ? (
-                      <div className="text-center py-12">
-                        <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                          <MessageCircle className="w-8 h-8 text-gray-400" />
+                <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                  Posts by {user.full_name}
+                </h3>
+                
+                {posts.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                      <MessageCircle className="w-8 h-8 text-gray-400" />
+                    </div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">No posts yet</h3>
+                    <p className="text-gray-600">This user hasn't shared any posts yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {posts.map((post, index) => (
+                      <motion.div
+                        key={post.id}
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: index * 0.1 }}
+                        className="border border-gray-200 rounded-lg p-4"
+                      >
+                        <div className="flex items-center space-x-3 mb-3">
+                          <img
+                            src={post.profile_picture || 'https://via.placeholder.com/32'}
+                            alt={post.full_name}
+                            className="w-8 h-8 rounded-full object-cover"
+                          />
+                          <div>
+                            <h4 className="font-semibold text-gray-900">{post.full_name}</h4>
+                            <p className="text-sm text-gray-600">@{post.username}</p>
+                          </div>
                         </div>
-                        <h3 className="text-lg font-semibold text-gray-900 mb-2">No posts yet</h3>
-                        <p className="text-gray-600">This user hasn't shared any posts yet.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-6">
-                        {posts.map((post, index) => (
-                          <motion.div
-                            key={post.id}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: index * 0.1 }}
-                            className="border border-gray-200 rounded-lg p-4"
-                          >
-                            <div className="flex items-center space-x-3 mb-3">
-                              <img
-                                src={post.profile_picture || 'https://via.placeholder.com/32'}
-                                alt={post.full_name}
-                                className="w-8 h-8 rounded-full object-cover"
-                              />
-                              <div>
-                                <h4 className="font-semibold text-gray-900">{post.full_name}</h4>
-                                <p className="text-sm text-gray-600">@{post.username}</p>
-                              </div>
-                            </div>
-                            
+                        
                             <p 
                   className="text-gray-800 mb-3 cursor-pointer hover:text-gray-900 transition-colors"
                   onClick={() => handlePostClick(post)}
                 >
                   {post.content}
                 </p>
-                            
-                            {/* Media */}
-                            {post.media_url && (
-                              <div className="mb-3">
-                                {post.media_type === 'image' ? (
-                                  <img
-                                    src={post.media_url}
-                                    alt="Post media"
-                                    className="w-full max-h-96 object-cover rounded-lg"
-                                  />
-                                ) : post.media_type === 'video' ? (
-                                  <video
-                                    src={post.media_url}
-                                    controls
-                                    className="w-full max-h-96 rounded-lg"
-                                  />
-                                ) : null}
-                              </div>
-                            )}
-                            
-                            <div className="flex items-center justify-between pt-3 border-t border-gray-200">
-                              <div className="flex items-center space-x-4 text-gray-500">
-                                <div className="flex items-center space-x-1">
-                                  <Heart className="w-4 h-4" />
-                                  <span className="text-sm">{post.likes_count}</span>
-                                </div>
-                                <div className="flex items-center space-x-1">
-                                  <MessageCircle className="w-4 h-4" />
-                                  <span className="text-sm">{post.comments_count}</span>
-                                </div>
+                        
+                        {/* Media */}
+                        {post.media_url && (
+                          <div className="mb-3">
+                            {post.media_type === 'image' ? (
+                              <img
+                                src={post.media_url}
+                                alt="Post media"
+                                className="w-full max-h-96 object-cover rounded-lg"
+                              />
+                            ) : post.media_type === 'video' ? (
+                              <video
+                                src={post.media_url}
+                                controls
+                                className="w-full max-h-96 rounded-lg"
+                              />
+                            ) : null}
+                          </div>
+                        )}
+                        
+                        <div className="flex items-center justify-between pt-3 border-t border-gray-200">
+                          <div className="flex items-center space-x-4 text-gray-500">
+                            <div className="flex items-center space-x-1">
+                              <Heart className="w-4 h-4" />
+                              <span className="text-sm">{post.likes_count}</span>
+                            </div>
+                            <div className="flex items-center space-x-1">
+                              <MessageCircle className="w-4 h-4" />
+                              <span className="text-sm">{post.comments_count}</span>
+                            </div>
                                 <button
                                   onClick={() => handleSharePost(post)}
                                   className="flex items-center space-x-1 hover:text-green-500 transition-colors"
                                 >
-                                  <Share2 className="w-4 h-4" />
-                                  <span className="text-sm">Share</span>
+                              <Share2 className="w-4 h-4" />
+                              <span className="text-sm">Share</span>
                                 </button>
                               </div>
                               <div className="text-xs text-gray-500">
                                 {new Date(post.created_at).toLocaleDateString()}
                               </div>
-                            </div>
-                          </motion.div>
-                        ))}
-                      </div>
-                    )}
+                        </div>
+                      </motion.div>
+                    ))}
                   </div>
-                </motion.div>
+                )}
               </div>
+            </motion.div>
+          </div>
 
               {/* Profile Info Panel - Right side */}
               <div className="lg:col-span-1">
