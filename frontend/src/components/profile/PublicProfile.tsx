@@ -24,6 +24,7 @@ import Header from '../dashboard/Header';
 import Sidebar from '../dashboard/Sidebar';
 import ProfilePanel from '../dashboard/ProfilePanel';
 import MobileBottomNav from '../common/MobileBottomNav';
+import MobileSidebar from '../common/MobileSidebar';
 
 const PublicProfile: React.FC = () => {
   const { username } = useParams<{ username: string }>();
@@ -813,48 +814,26 @@ const PublicProfile: React.FC = () => {
 
       {/* Mobile Sidebar Overlay */}
       <div className="lg:hidden">
-        <AnimatePresence>
-          {sidebarOpen && (
-            <>
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="fixed inset-0 bg-black bg-opacity-50 z-40"
-                onClick={() => setSidebarOpen(false)}
-              />
-              <motion.div
-                initial={{ x: -280, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={{ x: -280, opacity: 0 }}
-                transition={{ type: "spring", damping: 20, stiffness: 300 }}
-                className="fixed top-16 left-0 w-64 h-[calc(100vh-4rem)] bg-white shadow-xl z-50 overflow-y-auto"
-              >
-                <Sidebar
-                  activeTab="profile"
-                  onTabChange={(tab) => {
-                    setSidebarOpen(false);
-                    if (tab === 'home') navigate('/');
-                    else if (tab === 'search') navigate('/search');
-                    else if (tab === 'suggestions') navigate('/suggestions');
-                    else if (tab === 'profile') navigate('/profile');
-                  }}
-                  onCreatePost={() => {
-                    setSidebarOpen(false);
-                    requireAuth(() => console.log('Create post'));
-                  }}
-                  onLogout={() => {
-                    setSidebarOpen(false);
-                    requireAuth(() => {
-                      logout();
-                      navigate('/login');
-                    });
-                  }}
-                />
-              </motion.div>
-            </>
-          )}
-        </AnimatePresence>
+        <MobileSidebar
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          activeTab="profile"
+          onTabChange={(tab) => {
+            if (tab === 'home') navigate('/');
+            else if (tab === 'search') navigate('/search');
+            else if (tab === 'suggestions') navigate('/suggestions');
+            else if (tab === 'profile') navigate('/profile');
+          }}
+          onCreatePost={() => {
+            requireAuth(() => console.log('Create post'));
+          }}
+          onLogout={() => {
+            requireAuth(() => {
+              logout();
+              navigate('/login');
+            });
+          }}
+        />
       </div>
 
       {/* Mobile Layout - Same as Dashboard */}

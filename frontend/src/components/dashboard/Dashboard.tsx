@@ -12,6 +12,7 @@ import Header from './Header';
 import Sidebar from './Sidebar';
 import ProfilePanel from './ProfilePanel';
 import MobileBottomNav from '../common/MobileBottomNav';
+import MobileSidebar from '../common/MobileSidebar';
 import MobileSearchView from './MobileSearchView';
 import MobileSuggestionsView from './MobileSuggestionsView';
 import ChatList from '../chat/ChatList';
@@ -159,61 +160,15 @@ const Dashboard: React.FC<DashboardProps> = ({ activeTab: initialActiveTab = 'ho
 
       {/* Mobile Layout */}
       <div className="lg:hidden">
-        {/* Mobile Sidebar Overlay */}
-        <AnimatePresence>
-          {sidebarOpen && (
-            <>
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setSidebarOpen(false)}
-                className="fixed inset-0 bg-black bg-opacity-50 z-50 lg:hidden"
-              />
-              
-              {/* Mobile Sidebar */}
-              <motion.aside
-                initial={{ x: -300 }}
-                animate={{ x: 0 }}
-                exit={{ x: -300 }}
-                transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                className="fixed left-0 top-0 h-full w-80 bg-white shadow-xl z-50 lg:hidden"
-              >
-                <div className="flex flex-col h-full">
-                  {/* Sidebar Header */}
-                  <div className="flex items-center justify-between p-6 border-b border-gray-200">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-8 h-8 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
-                        <span className="text-white font-bold text-sm">S</span>
-                      </div>
-                      <span className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                        SocialApp
-                      </span>
-                    </div>
-                    <button
-                      onClick={() => setSidebarOpen(false)}
-                      className="p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                      <X className="h-6 w-6" />
-                    </button>
-                  </div>
-
-                  {/* Sidebar Content */}
-                  <div className="flex-1 overflow-y-auto">
-                    <Sidebar
-                      activeTab={activeTab}
-                      onTabChange={setActiveTab}
-                      onCreatePost={handleCreatePost}
-                      onLogout={handleLogout}
-                      isMobile={true}
-                      onClose={() => setSidebarOpen(false)}
-                    />
-                  </div>
-                </div>
-              </motion.aside>
-            </>
-          )}
-        </AnimatePresence>
+        {/* Mobile Sidebar */}
+        <MobileSidebar
+          isOpen={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onCreatePost={handleCreatePost}
+          onLogout={handleLogout}
+        />
 
         {/* Mobile Main Content */}
         <motion.main
