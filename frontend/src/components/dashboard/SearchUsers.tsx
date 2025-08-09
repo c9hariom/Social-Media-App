@@ -100,7 +100,7 @@ const SearchUsers: React.FC<SearchUsersProps> = ({ searchQuery, hideSearchInput 
   };
 
   const handleProfileClick = (username: string) => {
-    navigate(`/@${username}`);
+    navigate(`/user/${username}`);
   };
 
   return (

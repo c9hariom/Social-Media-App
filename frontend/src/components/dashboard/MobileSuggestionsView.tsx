@@ -33,7 +33,7 @@ const MobileSuggestionsView: React.FC = () => {
   };
 
   const handleProfileClick = (username: string) => {
-    navigate(`/@${username}`);
+    navigate(`/user/${username}`);
   };
 
   const handleFollow = async (userId: string) => {

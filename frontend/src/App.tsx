@@ -70,7 +70,7 @@ const App: React.FC = () => {
                 
                 {/* Public user profiles */}
                 <Route
-                  path="/@:username"
+                  path="/user/:username"
                   element={<PublicProfile />}
                 />
                 
