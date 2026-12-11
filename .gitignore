@@ -18,3 +18,8 @@ frontend/.env
 backend/uploads/*/
 !backend/uploads/*/.gitkeep
 !backend/uploads/*/*/.gitkeep
+# Secrets and Python build output
+backend/.env
+.env
+__pycache__/
+*.pyc
